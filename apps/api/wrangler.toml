@@ -1,0 +1,18 @@
+name = "campus-reward-chain-api"
+main = "src/index.ts"
+compatibility_date = "2026-03-16"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "campus-reward-chain-db"
+database_id = "f2a18149-7818-4605-adc3-7f75b6f6e6a3"
+migrations_dir = "migrations"
+
+[vars]
+APP_NAME = "K-AD"
+APP_BASE_URL = "http://127.0.0.1:5173"
+GOOGLE_CLIENT_ID = "46652883251-1v1rsuvurmu84gn5j5d2ms5u2v0ncgpc.apps.googleusercontent.com"
+CHAIN_NAME = "sepolia"
+CHAIN_ID = "11155111"
+STABLE_TOKEN_SYMBOL = "USDC"
+BLOCKCHAIN_MODE = "testnet"

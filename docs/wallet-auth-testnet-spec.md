@@ -164,7 +164,7 @@
 
 ## 9. `.env`에 넣을 값
 
-이 값들은 [.env.example](/Users/farrell/Documents/Playground/.env.example) 기준으로 관리한다.
+이 값들은 [`.env.example`](../.env.example) 기준으로 관리한다.
 
 - `CHAIN_NAME`
 - `CHAIN_ID`

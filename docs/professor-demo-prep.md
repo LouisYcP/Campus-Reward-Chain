@@ -30,7 +30,7 @@
 
 ### B. 발표에서 바로 보여줄 데이터
 
-이 값들은 [src/seed.js](/Users/farrell/Documents/Playground/src/seed.js) 에 들어간다.
+이 값들은 [legacy/src/seed.js](../legacy/src/seed.js) 에 들어간다.
 
 - 광고주 이름
 - 학생 이름
@@ -55,7 +55,7 @@
 ## 3.1 프로젝트 루트 `.env`
 
 실제 환경값은 프로젝트 루트의 `.env`에 넣는다.  
-키 목록은 [.env.example](/Users/farrell/Documents/Playground/.env.example) 에 정리되어 있다.
+키 목록은 [`.env.example`](../.env.example) 에 정리되어 있다.
 
 여기에 넣는 값:
 
@@ -71,9 +71,9 @@
 - 플랫폼 운영 지갑 주소
 - 플랫폼 운영 지갑 개인키
 
-## 3.2 `src/seed.js`
+## 3.2 `legacy/src/seed.js`
 
-데모용으로 화면에 바로 보이게 할 값은 [src/seed.js](/Users/farrell/Documents/Playground/src/seed.js) 에 넣는다.
+데모용으로 화면에 바로 보이게 할 값은 [legacy/src/seed.js](../legacy/src/seed.js) 에 넣는다.
 
 여기에 넣는 값:
 
@@ -125,8 +125,8 @@
 | 플랫폼 운영 지갑 주소 | 보상 지급 발신자 | `.env`의 `PLATFORM_PAYOUT_WALLET_ADDRESS` | 공개 가능 |
 | 플랫폼 운영 지갑 개인키 | 서버가 실제 전송 실행 | `.env`의 `PLATFORM_PAYOUT_PRIVATE_KEY` | 절대 커밋 금지 |
 | 플랫폼 운영 지갑용 테스트넷 ETH | 가스비 지급 | 브라우저 지갑 또는 서버 지갑 | 필수 |
-| 광고주 테스트넷 지갑 주소 | 예치 주체 표시 | `src/seed.js` 또는 DB | 공개 가능 |
-| 학생 테스트넷 지갑 주소 | 보상 수령 주소 | `src/seed.js` 또는 DB | 공개 가능 |
+| 광고주 테스트넷 지갑 주소 | 예치 주체 표시 | `legacy/src/seed.js` 또는 DB | 공개 가능 |
+| 학생 테스트넷 지갑 주소 | 보상 수령 주소 | `legacy/src/seed.js` 또는 DB | 공개 가능 |
 | 광고주/학생 지갑의 개인키 | 사용자 직접 서명 | 브라우저 지갑 앱 | 코드 저장 금지 |
 | 테스트용 USDT 또는 Mock USDT 주소 | 실제 토큰 전송 대상 | `.env`의 `USDT_TOKEN_ADDRESS` | 공식 USDT 대신 mock 권장 |
 | 보상 지급 스마트 계약 주소 | 지급 함수 호출 대상 | `.env`의 `MISSION_REWARD_CONTRACT_ADDRESS` | 배포 후 입력 |
@@ -157,7 +157,7 @@
 
 - 실제 테스트넷 지갑: 없어도 됨
 - 실제 테스트넷 토큰: 없어도 됨
-- 필요한 것은 [src/seed.js](/Users/farrell/Documents/Playground/src/seed.js) 의 데모 데이터 정리뿐
+- 필요한 것은 [legacy/src/seed.js](../legacy/src/seed.js) 의 데모 데이터 정리뿐
 
 ### "다음 단계 바로 연결 가능"처럼 보이게 하려면
 
@@ -190,7 +190,7 @@
 
 ## 8. 면담 직전 최종 체크
 
-- [ ] `node server.js` 실행 확인
+- [ ] `npm run start:legacy` 실행 확인
 - [ ] `http://127.0.0.1:3000` 접속 확인
 - [ ] 관리자 화면에서 `데모 데이터 초기화` 버튼 확인
 - [ ] 광고주 -> 학생 -> 광고주 -> 관리자 -> 학생 흐름 1회 리허설

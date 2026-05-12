@@ -1,4 +1,12 @@
 .DS_Store
 .env
-data/db.json
 node_modules
+npm-debug.log*
+*.docx
+
+apps/web/dist
+apps/api/.wrangler
+apps/api/.dev.vars
+
+.codex_report_render
+.codex_report_render_combined

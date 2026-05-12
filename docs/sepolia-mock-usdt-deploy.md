@@ -4,8 +4,8 @@
 
 대상 파일:
 
-- 컨트랙트: [contracts/MockUSDT.sol](/Users/farrell/Documents/Playground/contracts/MockUSDT.sol)
-- 환경변수 예시: [.env.example](/Users/farrell/Documents/Playground/.env.example)
+- 컨트랙트: [legacy/contracts/MockUSDT.sol](../legacy/contracts/MockUSDT.sol)
+- 환경변수 예시: [`.env.example`](../.env.example)
 
 ## 1. 준비물
 
@@ -32,7 +32,7 @@
 ## 3. Remix에서 컨트랙트 열기
 
 1. [Remix IDE](https://remix.ethereum.org/) 접속
-2. `contracts/MockUSDT.sol` 내용을 새 파일로 붙여넣기
+2. `legacy/contracts/MockUSDT.sol` 내용을 새 파일로 붙여넣기
 3. Solidity compiler 탭으로 이동
 4. Compiler 버전을 `0.8.20` 이상으로 맞추고 `Compile MockUSDT.sol` 실행
 
@@ -95,7 +95,7 @@ PLATFORM_PAYOUT_PRIVATE_KEY=계정D_개인키
 
 ## 7. 로컬 서버 검증 순서
 
-1. `node server.js`
+1. `npm run start:legacy`
 2. 브라우저에서 `http://127.0.0.1:3000` 접속
 3. 광고주, 학생, 관리자 계정 각각 MetaMask로 회원가입/로그인
 4. 광고주가 캠페인/미션 생성

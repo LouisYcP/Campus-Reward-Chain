@@ -2,10 +2,10 @@
 
 ## 1. 현재 상태 진단
 
-현재 코드는 `데모용 단일 파일 구조`에 가깝다.
+현재 레거시 코드는 `데모용 단일 파일 구조`에 가깝다.
 
-- 프론트엔드 핵심 로직이 [app.js](/Users/farrell/Documents/Playground/public/app.js) 에 집중되어 있다.
-- 백엔드 API, 비즈니스 로직, 저장소 로직이 [server.js](/Users/farrell/Documents/Playground/server.js) 하나에 모여 있다.
+- 프론트엔드 핵심 로직이 [legacy/public/app.js](../legacy/public/app.js) 에 집중되어 있다.
+- 백엔드 API, 비즈니스 로직, 저장소 로직이 [legacy/server.js](../legacy/server.js) 하나에 모여 있다.
 - 지갑 로그인, 실제 테스트넷 트랜잭션, 트랜잭션 상태 추적이 아직 없다.
 - DB는 로컬 JSON 기반이며, 실제 제품 단계의 동시성/복구/감사 요구사항을 만족하지 못한다.
 
