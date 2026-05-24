@@ -26,6 +26,22 @@ import type { PendingRegistration, PublicConfig, PublicUser } from "./lib/types"
 import { connectMetaMask, signWalletMessage } from "./lib/wallet";
 import { shortenWalletAddress } from "./shared/lib/display";
 
+function getWorkspacePathForRole(role: PublicUser["role"]) {
+  if (role === "advertiser") {
+    return "/advertiser";
+  }
+
+  if (role === "admin") {
+    return "/admin";
+  }
+
+  return "/student";
+}
+
+function normalizePath(pathname: string) {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
 function App() {
   const appDisplayName = APP_DISPLAY_NAME;
   const isAdminRoute =
@@ -37,11 +53,14 @@ function App() {
   const [registerForm, setRegisterForm] = useState<RegisterFormState>(emptyRegisterForm);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [flash, setFlash] = useState<FlashMessage | null>(null);
+  const devToolsEnabled =
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("dev") === "1";
 
   const googleEnabled = config.auth.googleEnabled && Boolean(config.auth.googleClientId);
   const showRegistration = Boolean(pendingRegistration) && !isAdminRoute;
   const showWalletButton = config.auth.walletEnabled && !isAdminRoute;
   const showGoogleReset =
+    devToolsEnabled &&
     !isAdminRoute &&
     typeof window !== "undefined" &&
     ["localhost", "127.0.0.1"].includes(window.location.hostname);
@@ -283,6 +302,10 @@ function App() {
       await logout();
       setCurrentUser(null);
       resetRegistration();
+
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", isAdminRoute ? "/admin" : "/");
+      }
     } catch (error) {
       setFlash(flashMessages.logoutFailed(error instanceof Error ? error.message : "로그아웃에 실패했습니다."));
     } finally {
@@ -293,6 +316,18 @@ function App() {
   useEffect(() => {
     void hydrateSession();
   }, []);
+
+  useEffect(() => {
+    if (!currentUser || typeof window === "undefined" || isAdminRoute) {
+      return;
+    }
+
+    const targetPath = getWorkspacePathForRole(currentUser.role);
+
+    if (normalizePath(window.location.pathname) !== targetPath) {
+      window.history.replaceState(null, "", targetPath);
+    }
+  }, [currentUser, isAdminRoute]);
 
   useEffect(() => {
     if (!flash) {

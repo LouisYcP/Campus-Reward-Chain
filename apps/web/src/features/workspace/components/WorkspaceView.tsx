@@ -1,4 +1,5 @@
 import { AdvertiserDashboard } from "../../advertiser/components/AdvertiserDashboard";
+import { StudentMobileView } from "../../student/components/StudentMobileView";
 import type { PublicConfig, PublicUser } from "../../../lib/types";
 import { getInitials, getRoleLabel, shortenWalletAddress } from "../../../shared/lib/display";
 
@@ -97,6 +98,20 @@ export function WorkspaceView({
           busyAction={busyAction}
           onWalletLink={onWalletLink}
           onWalletUnlink={onWalletUnlink}
+          onLogout={onLogout}
+        />
+      </main>
+    );
+  }
+
+  if (currentUser.role === "student" && !deniedAdminAccess) {
+    return (
+      <main className="workspace-shell student-workspace-shell">
+        <StudentMobileView
+          currentUser={currentUser}
+          config={config}
+          busyAction={busyAction}
+          onWalletLink={onWalletLink}
           onLogout={onLogout}
         />
       </main>

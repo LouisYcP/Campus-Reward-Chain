@@ -7,6 +7,8 @@ import {
 } from "../model/dashboard";
 
 export function AdvertiserOverviewPage() {
+  const totalStatusCount = advertiserStatusBreakdown.reduce((total, item) => total + item.value, 0);
+
   return (
     <div className="advdash-page-stack">
       <section className="advdash-metrics-grid">
@@ -35,9 +37,14 @@ export function AdvertiserOverviewPage() {
           <div className="advdash-status-list">
             {advertiserStatusBreakdown.map((item) => (
               <div key={item.label} className="advdash-status-row">
-                <div className="advdash-status-label">
-                  <span className="advdash-status-dot" style={{ background: item.color }} />
-                  <strong>{item.label}</strong>
+                <div className="advdash-status-copy">
+                  <div className="advdash-status-label">
+                    <span className="advdash-status-dot" style={{ background: item.color }} />
+                    <strong>{item.label}</strong>
+                  </div>
+                  <div className="advdash-status-track" aria-hidden="true">
+                    <span style={{ width: `${Math.max(8, (item.value / totalStatusCount) * 100)}%`, background: item.color }} />
+                  </div>
                 </div>
                 <span>{item.value}건</span>
               </div>
@@ -59,12 +66,10 @@ export function AdvertiserOverviewPage() {
               <div key={item.title} className="advdash-ranking-item">
                 <span className="advdash-ranking-index">{index + 1}</span>
                 <div className="advdash-ranking-copy">
-                  <div className="advdash-ranking-topline">
-                    <strong>{item.title}</strong>
-                    <span>참여 {item.participants}명</span>
-                  </div>
-                  <p>지급 {item.payouts}</p>
+                  <strong className="advdash-ranking-title">{item.title}</strong>
+                  <p className="advdash-ranking-payout">지급 {item.payouts}</p>
                 </div>
+                <span className="advdash-ranking-participants">참여 {item.participants}명</span>
               </div>
             ))}
           </div>

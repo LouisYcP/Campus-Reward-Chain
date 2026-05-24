@@ -1,5 +1,6 @@
 import type { PublicConfig, PublicUser } from "../../../lib/types";
 import { shortenWalletAddress } from "../../../shared/lib/display";
+import { Icon } from "../../../shared/ui/Icon";
 import { advertiserDepositHistory } from "../model/dashboard";
 
 type AdvertiserDepositPageProps = {
@@ -8,6 +9,18 @@ type AdvertiserDepositPageProps = {
   busyAction: string | null;
   onWalletLink: () => void;
 };
+
+function getDepositStatusLabel(status: (typeof advertiserDepositHistory)[number]["status"]) {
+  if (status === "confirmed") {
+    return "확정";
+  }
+
+  if (status === "failed") {
+    return "실패";
+  }
+
+  return "대기";
+}
 
 export function AdvertiserDepositPage({
   currentUser,
@@ -28,7 +41,8 @@ export function AdvertiserDepositPage({
             </div>
             {!walletConnected ? (
               <button className="primary-button advdash-primary-inline-button" type="button" onClick={onWalletLink} disabled={busyAction === "wallet-link"}>
-                {busyAction === "wallet-link" ? "Connecting..." : "지갑 연결"}
+                <Icon name="wallet" />
+                {busyAction === "wallet-link" ? "연결 중..." : "지갑 연결"}
               </button>
             ) : null}
           </div>
@@ -36,7 +50,7 @@ export function AdvertiserDepositPage({
           <div className="advdash-deposit-grid">
             <div className="advdash-deposit-card">
               <span>연결 지갑</span>
-              <strong>{walletConnected ? shortenWalletAddress(currentUser.walletAddress) : "Connect MetaMask"}</strong>
+              <strong>{walletConnected ? shortenWalletAddress(currentUser.walletAddress) : "MetaMask 연결 필요"}</strong>
               <p>광고주가 직접 예치 트랜잭션을 서명하는 지갑입니다.</p>
             </div>
             <div className="advdash-deposit-card">
@@ -53,9 +67,11 @@ export function AdvertiserDepositPage({
 
           <div className="advdash-inline-actions">
             <button className="primary-button advdash-primary-inline-button" type="button" disabled={!walletConnected}>
+              <Icon name="wallet" />
               MetaMask로 예치하기
             </button>
             <button className="advdash-secondary-button" type="button">
+              <Icon name="copy" />
               Escrow 주소 복사
             </button>
           </div>
@@ -77,7 +93,7 @@ export function AdvertiserDepositPage({
                   <p>{item.wallet}</p>
                 </div>
                 <div className="advdash-history-meta">
-                  <span className={`advdash-status-tag advdash-status-tag-${item.status}`}>{item.status}</span>
+                  <span className={`advdash-status-tag advdash-status-tag-${item.status}`}>{getDepositStatusLabel(item.status)}</span>
                   <small>{item.time}</small>
                 </div>
               </div>

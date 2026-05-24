@@ -20,7 +20,7 @@ function isMetaMaskProviderInfo(info: EIP6963ProviderInfo | null | undefined) {
   return info.rdns === "io.metamask" || info.rdns === "io.metamask.flask" || /metamask/i.test(info.name);
 }
 
-function listLegacyMetaMaskCandidates() {
+function listInjectedMetaMaskCandidates() {
   if (!window.ethereum) {
     return [];
   }
@@ -34,8 +34,8 @@ function listLegacyMetaMaskCandidates() {
   });
 }
 
-function getLegacyMetaMaskProvider() {
-  return listLegacyMetaMaskCandidates()[0] || null;
+function getInjectedMetaMaskProvider() {
+  return listInjectedMetaMaskCandidates()[0] || null;
 }
 
 async function discoverMetaMaskProvider(timeoutMs = 250) {
@@ -78,11 +78,11 @@ export async function getMetaMaskProvider() {
     return discoveredProvider;
   }
 
-  return getLegacyMetaMaskProvider();
+  return getInjectedMetaMaskProvider();
 }
 
 export function hasInjectedMetaMaskProvider() {
-  return Boolean(getLegacyMetaMaskProvider());
+  return Boolean(getInjectedMetaMaskProvider());
 }
 
 export function hasOnlyNonMetaMaskWallets() {
@@ -94,7 +94,7 @@ export function hasOnlyNonMetaMaskWallets() {
     ? window.ethereum.providers
     : [window.ethereum];
 
-  return candidates.some((provider) => provider?.isOkxWallet || provider?.isOKExWallet) && !getLegacyMetaMaskProvider();
+  return candidates.some((provider) => provider?.isOkxWallet || provider?.isOKExWallet) && !getInjectedMetaMaskProvider();
 }
 
 export async function requireMetaMaskProvider() {

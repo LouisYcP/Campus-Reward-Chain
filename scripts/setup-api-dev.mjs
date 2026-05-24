@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
-const rootDir = path.resolve(new URL("..", import.meta.url).pathname);
+const rootDir = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const apiDir = path.join(rootDir, "apps", "api");
 const wranglerTomlPath = path.join(apiDir, "wrangler.toml");
 const devVarsExamplePath = path.join(apiDir, ".dev.vars.example");

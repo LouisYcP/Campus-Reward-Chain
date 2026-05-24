@@ -27,6 +27,11 @@ export function AuthHero({ appDisplayName, isAdminRoute }: AuthHeroProps) {
             </>
           )}
         </h1>
+        <p className="hero-copy">
+          {isAdminRoute
+            ? "허용된 관리자만 운영 현황을 확인할 수 있습니다."
+            : "캠퍼스 미션 참여와 광고 보상을 하나의 흐름으로 연결합니다."}
+        </p>
       </div>
 
       <div className="hero-visual">

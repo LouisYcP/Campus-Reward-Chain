@@ -1,11 +1,10 @@
 # Campus Reward Chain
 
 광고주-학생 보상 흐름을 주제로 만든 졸업작품 저장소입니다.
-현재 레포는 `기존 MVP`와 `재구성 중인 web/api 앱`을 함께 담고 있습니다.
+현재 레포는 React 웹 앱과 Cloudflare Workers API를 기준으로 구성되어 있습니다.
 
 ## Repository Layout
 
-- [`legacy/`](legacy): 기존 데모 MVP
 - [`apps/web`](apps/web): React + TypeScript + Vite 웹 앱
 - [`apps/api`](apps/api): Hono + Cloudflare Workers API
 - [`docs/`](docs): 구조/로드맵/테스트넷 관련 문서
@@ -14,17 +13,12 @@
 
 ## Current Status
 
-### `legacy/`
-
-- 교수님 시연용으로 유지 중인 단일 MVP
-- 정적 프론트엔드 + Node 서버 기반
-- 기존 흐름을 깨지 않고 보존하는 용도
-
 ### `apps/web`
 
 - 로그인 랜딩 및 가입 UI
 - Google / MetaMask 기반 인증 진입
 - 세션 기반 사용자 상태 렌더링
+- 광고주 워크스페이스 UI
 
 ### `apps/api`
 
@@ -35,16 +29,7 @@
 
 ## Quick Start
 
-### 1. Legacy MVP 실행
-
-```bash
-npm install
-npm run start:legacy
-```
-
-브라우저에서 `http://127.0.0.1:3000`으로 접속합니다.
-
-### 2. Replatformed Web/API 실행
+### Web/API 실행
 
 ```bash
 npm install
@@ -84,21 +69,20 @@ npm run setup:api
 - MetaMask nonce/signature 로그인 구조
 - 본인 확인 후 학생/광고주 회원가입 폼
 - `/admin` 경로의 숨은 관리자 로그인 구조
+- 광고주 Overview / Managing / Analytics / Deposit / Settings 화면
 
 ## What Is Next
 
-1. D1 실제 연결
-2. `campaign / mission / participation` API 이식
-3. advertiser deposit / student withdrawal testnet 흐름 이식
-4. hidden `/admin` 운영 화면 이식
+1. 광고주 대시보드 더미 데이터 API 연동
+2. `campaign / mission / participation` API 구현
+3. advertiser deposit / student withdrawal testnet 흐름 구현
+4. 학생/관리자 워크스페이스 구현
 5. Cloudflare Pages + Workers 배포
 
 ## Setup Files
 
 - 환경변수 템플릿: [`.env.example`](.env.example)
 - API 로컬 개발 변수 예시: [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example)
-- 교수님 면담 준비 문서: [`docs/professor-demo-prep.md`](docs/professor-demo-prep.md)
-- MVP 구조/우선순위 로드맵: [`docs/mvp-hardening-roadmap.md`](docs/mvp-hardening-roadmap.md)
 - 지갑 로그인/테스트넷 설계: [`docs/wallet-auth-testnet-spec.md`](docs/wallet-auth-testnet-spec.md)
 - 아키텍처 메모: [`docs/replatform-architecture.md`](docs/replatform-architecture.md)
 

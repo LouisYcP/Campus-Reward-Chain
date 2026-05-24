@@ -2,15 +2,13 @@
   "name": "campus-reward-chain",
   "version": "0.1.0",
   "private": true,
-  "description": "Campus Reward Chain workspace for the legacy MVP and the replatformed web/api apps.",
+  "description": "Campus Reward Chain workspace for the React web app and Cloudflare Workers API.",
   "workspaces": [
     "apps/web",
     "apps/api"
   ],
   "scripts": {
-    "start": "node legacy/server.js",
-    "start:legacy": "node legacy/server.js",
-    "dev:legacy": "node --watch legacy/server.js",
+    "start": "npm run dev:web",
     "dev:web": "npm run dev --workspace @crc/web",
     "build:web": "npm run build --workspace @crc/web",
     "dev:api": "npm run dev --workspace @crc/api",
