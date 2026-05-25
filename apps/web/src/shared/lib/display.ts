@@ -19,11 +19,7 @@ export function getRoleLabel(role: PublicUser["role"]) {
     return "일반 사용자";
   }
 
-  if (role === "advertiser") {
-    return "광고주";
-  }
-
-  return "관리자";
+  return "광고주";
 }
 
 export function shortenWalletAddress(walletAddress: string) {

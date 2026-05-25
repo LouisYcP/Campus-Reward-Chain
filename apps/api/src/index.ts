@@ -10,23 +10,37 @@ import {
   deleteUserTestData,
   ensureGoogleIdentity,
   ensureWalletIdentity,
-  findAdminAllowlistMatch,
   findUserByEmail,
+  findUserByEmailAndRole,
   findUserById,
   findUserByProvider,
+  findUsersByEmail,
   findUserByWalletAddress,
   findWalletNonce,
   markWalletNonceUsed,
   touchIdentityLogin,
   type UserRow
 } from "./lib/db";
-import { hasSessionSecret, matchesAdminAllowlist, readPublicConfig, type Env } from "./lib/env";
+import { hasSessionSecret, readPublicConfig, type Env } from "./lib/env";
 import { verifyGoogleAccessToken, verifyGoogleIdToken } from "./lib/google";
 import { signToken, verifyToken, type RegistrationPayload, type SessionPayload } from "./lib/token";
 import { createWalletLoginMessage, normalizeWalletAddress, recoverWalletAddress } from "./lib/wallet";
 
 const SESSION_COOKIE_NAME = "crc_session";
 type AppContext = Context<{ Bindings: Env }>;
+type UserRole = "student" | "advertiser";
+type AuthSurfaceOptions = {
+  requiredRole?: UserRole;
+  registrationRole?: UserRole;
+};
+type RegisterBody = {
+  ticket?: string;
+  role?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  companyName?: string;
+};
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -96,6 +110,17 @@ function isSecureRequest(c: AppContext) {
   return new URL(c.req.url).protocol === "https:";
 }
 
+function isLocalOrPrivateHost(hostname: string) {
+  return (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    /^10\./.test(hostname) ||
+    /^192\.168\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname)
+  );
+}
+
 function isLocalDevelopmentRequest(c: AppContext) {
   const requestHost = new URL(c.req.url).hostname;
   const appBaseHost = (() => {
@@ -106,7 +131,7 @@ function isLocalDevelopmentRequest(c: AppContext) {
     }
   })();
 
-  return ["localhost", "127.0.0.1"].includes(requestHost) || ["localhost", "127.0.0.1"].includes(appBaseHost);
+  return isLocalOrPrivateHost(requestHost) || isLocalOrPrivateHost(appBaseHost);
 }
 
 function toPublicUser(user: UserRow) {
@@ -178,28 +203,44 @@ async function issueRegistrationTicket(env: Env, payload: Omit<RegistrationPaylo
   });
 }
 
+function getRoleAccessMessage(role: UserRole) {
+  return role === "student"
+    ? "모바일 앱은 일반 사용자 계정으로만 이용할 수 있습니다."
+    : "광고주 워크스페이스는 광고주 계정으로만 이용할 수 있습니다.";
+}
+
+function getGoogleIdentitySubject(role: UserRole, googleSub: string) {
+  return `${role}:${googleSub}`;
+}
+
 async function completeGoogleSignIn(c: AppContext, profile: {
   sub: string;
   email: string;
   emailVerified: boolean;
   name: string;
   avatarUrl: string;
-}, intent: "public" | "admin") {
+}, options: AuthSurfaceOptions = {}) {
   if (!profile.emailVerified) {
     return c.json(failure("Google 계정의 이메일 검증이 필요합니다."), 403);
   }
 
   const database = requireDatabaseBinding(c.env);
-  let user = await findUserByProvider(database, "google", profile.sub);
+  const role = options.registrationRole || options.requiredRole || "advertiser";
+  const googleSubject = getGoogleIdentitySubject(role, profile.sub);
+  let user = await findUserByProvider(database, "google", googleSubject);
 
   if (!user) {
-    const matchedByEmail = await findUserByEmail(database, profile.email);
+    const matchedByEmail = await findUserByEmailAndRole(database, profile.email, role);
 
     if (matchedByEmail) {
+      if (options.requiredRole && matchedByEmail.role !== options.requiredRole) {
+        return c.json(failure(getRoleAccessMessage(options.requiredRole)), 403);
+      }
+
       await ensureGoogleIdentity(
         database,
         matchedByEmail.id,
-        profile.sub,
+        googleSubject,
         profile.email,
         new Date().toISOString()
       );
@@ -207,33 +248,10 @@ async function completeGoogleSignIn(c: AppContext, profile: {
     }
   }
 
-  if (!user && intent === "admin") {
-    const adminAllowlisted =
-      matchesAdminAllowlist(c.env, profile.email, profile.sub) ||
-      Boolean(await findAdminAllowlistMatch(database, profile.email, profile.sub));
-
-    if (adminAllowlisted) {
-      const userId = crypto.randomUUID();
-      const createdAt = new Date().toISOString();
-
-      await createUserWithIdentity(database, {
-        id: userId,
-        role: "admin",
-        name: profile.name || profile.email.split("@")[0] || "Admin",
-        email: profile.email,
-        phone: "",
-        avatarUrl: profile.avatarUrl || "",
-        googleSub: profile.sub,
-        createdAt
-      });
-
-      user = await findUserById(database, userId);
-    }
-  }
-
   if (!user) {
     const ticket = await issueRegistrationTicket(c.env, {
       authMethod: "google",
+      requiredRole: options.registrationRole,
       googleSub: profile.sub,
       email: profile.email,
       name: profile.name,
@@ -253,7 +271,11 @@ async function completeGoogleSignIn(c: AppContext, profile: {
     return c.json(failure(user.ban_reason || "이 계정은 현재 이용이 제한되어 있습니다."), 403);
   }
 
-  await touchIdentityLogin(database, "google", profile.sub, new Date().toISOString());
+  if (options.requiredRole && user.role !== options.requiredRole) {
+    return c.json(failure(getRoleAccessMessage(options.requiredRole)), 403);
+  }
+
+  await touchIdentityLogin(database, "google", googleSubject, new Date().toISOString());
   await setSessionCookie(c, user);
 
   return c.json(
@@ -262,6 +284,134 @@ async function completeGoogleSignIn(c: AppContext, profile: {
       user: toPublicUser(user)
     })
   );
+}
+
+async function completeWalletSignIn(c: AppContext, input: {
+  walletAddress: string;
+  nonce: string;
+  signature: string;
+}, options: AuthSurfaceOptions = {}) {
+  const { walletAddress, nonce, signature } = input;
+  const database = requireDatabaseBinding(c.env);
+  const nonceRow = await findWalletNonce(database, walletAddress, nonce);
+
+  if (!nonceRow) {
+    return c.json(failure("유효한 nonce를 찾지 못했습니다."), 401);
+  }
+
+  if (new Date(nonceRow.expires_at).getTime() <= Date.now()) {
+    return c.json(failure("nonce가 만료되었습니다."), 401);
+  }
+
+  const recovered = recoverWalletAddress(nonceRow.message, signature);
+
+  if (recovered !== walletAddress) {
+    return c.json(failure("서명한 지갑 주소가 요청한 주소와 다릅니다."), 401);
+  }
+
+  await markWalletNonceUsed(database, nonceRow.id, new Date().toISOString());
+  const user = await findUserByWalletAddress(database, walletAddress);
+
+  if (!user) {
+    const ticket = await issueRegistrationTicket(c.env, {
+      authMethod: "wallet",
+      requiredRole: options.registrationRole,
+      walletAddress
+    });
+
+    return c.json(
+      success({
+        registrationRequired: true,
+        ticket,
+        profile: {
+          walletAddress
+        }
+      })
+    );
+  }
+
+  if (user.status === "banned") {
+    return c.json(failure(user.ban_reason || "이 계정은 현재 이용이 제한되어 있습니다."), 403);
+  }
+
+  if (options.requiredRole && user.role !== options.requiredRole) {
+    return c.json(failure(getRoleAccessMessage(options.requiredRole)), 403);
+  }
+
+  await touchIdentityLogin(database, "wallet", walletAddress, new Date().toISOString());
+  await setSessionCookie(c, user);
+
+  return c.json(
+    success({
+      registrationRequired: false,
+      user: toPublicUser(user)
+    })
+  );
+}
+
+async function completeRegistration(c: AppContext, body: RegisterBody, options: { forceRole?: UserRole } = {}) {
+  const role = options.forceRole || requireText(body.role, "역할");
+
+  if (!["student", "advertiser"].includes(role)) {
+    return c.json(failure("공개 가입은 일반 사용자 또는 광고주만 가능합니다."), 403);
+  }
+
+  const typedRole = role as UserRole;
+  const ticket = requireText(body.ticket, "가입 티켓");
+  const payload = await verifyToken<RegistrationPayload>(requireSessionSecret(c.env), ticket);
+
+  if (payload.type !== "register") {
+    return c.json(failure("가입 티켓 형식이 올바르지 않습니다."), 400);
+  }
+
+  if (payload.requiredRole && role !== payload.requiredRole) {
+    return c.json(failure(getRoleAccessMessage(payload.requiredRole)), 403);
+  }
+
+  const name = requireText(body.name || payload.name, "이름");
+  const phone = requireText(body.phone, "전화번호");
+  const email =
+    payload.authMethod === "google"
+      ? requireText(payload.email, "Google 이메일")
+      : requireText(body.email, "이메일").toLowerCase();
+  const database = requireDatabaseBinding(c.env);
+  const existing = await findUserByEmailAndRole(database, email, typedRole);
+
+  if (existing) {
+    return c.json(failure("이미 사용 중인 이메일입니다."), 409);
+  }
+
+  const userId = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+
+  await createUserWithIdentity(database, {
+    id: userId,
+    role: typedRole,
+    name,
+    email,
+    phone,
+    avatarUrl: payload.avatarUrl || "",
+    companyName: role === "advertiser" ? requireText(body.companyName, "회사명") : "",
+    googleSub:
+      payload.authMethod === "google"
+        ? getGoogleIdentitySubject(typedRole, requireText(payload.googleSub, "Google 계정"))
+        : undefined,
+    walletAddress:
+      payload.authMethod === "wallet"
+        ? normalizeWalletAddress(requireText(payload.walletAddress, "지갑 주소"))
+        : undefined,
+    createdAt
+  });
+
+  const user = await findUserById(database, userId);
+
+  if (!user) {
+    return c.json(failure("가입 후 사용자를 불러오지 못했습니다."), 500);
+  }
+
+  await setSessionCookie(c, user);
+
+  return c.json(success({ user: toPublicUser(user) }));
 }
 
 app.get("/api/health", (c) => {
@@ -286,6 +436,20 @@ app.get("/api/auth/me", async (c) => {
   }
 });
 
+app.get("/api/mobile/auth/me", async (c) => {
+  try {
+    const user = await requireSessionUser(c);
+
+    if (user.role !== "student") {
+      return c.json(failure(getRoleAccessMessage("student")), 403);
+    }
+
+    return c.json(success({ user: toPublicUser(user) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "세션 확인에 실패했습니다."), 401);
+  }
+});
+
 app.post("/api/auth/logout", async (c) => {
   deleteCookie(c, SESSION_COOKIE_NAME, {
     path: "/"
@@ -294,12 +458,95 @@ app.post("/api/auth/logout", async (c) => {
   return c.json(success({ ok: true }));
 });
 
+app.post("/api/mobile/auth/logout", async (c) => {
+  deleteCookie(c, SESSION_COOKIE_NAME, {
+    path: "/"
+  });
+
+  return c.json(success({ ok: true }));
+});
+
+app.post("/api/dev/login", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("개발용 로그인은 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const body: { role?: string } = await c.req.json<{ role?: string }>().catch(() => ({}));
+    const role = body.role === "advertiser" ? "advertiser" : "student";
+    const database = requireDatabaseBinding(c.env);
+    const createdAt = new Date().toISOString();
+    const profile =
+      role === "advertiser"
+        ? {
+            googleSub: "dev-google-advertiser",
+            name: "광운대학교",
+            email: "dev.advertiser@campus-reward-chain.local",
+            phone: "010-0000-0002",
+            companyName: "광운대학교"
+          }
+        : {
+            googleSub: "dev-google-student",
+            name: "테스트 학생",
+            email: "dev.student@campus-reward-chain.local",
+            phone: "010-0000-0001",
+            companyName: ""
+          };
+
+    let user = await findUserByProvider(database, "google", profile.googleSub);
+
+    if (!user) {
+      const matchedByEmail = await findUserByEmail(database, profile.email);
+
+      if (matchedByEmail) {
+        await ensureGoogleIdentity(database, matchedByEmail.id, profile.googleSub, profile.email, createdAt);
+        user = matchedByEmail;
+      }
+    }
+
+    if (!user) {
+      const userId = crypto.randomUUID();
+
+      await createUserWithIdentity(database, {
+        id: userId,
+        role,
+        name: profile.name,
+        email: profile.email,
+        phone: profile.phone,
+        avatarUrl: "",
+        companyName: profile.companyName,
+        googleSub: profile.googleSub,
+        createdAt
+      });
+
+      user = await findUserById(database, userId);
+    }
+
+    if (!user) {
+      return c.json(failure("개발용 사용자를 불러오지 못했습니다."), 500);
+    }
+
+    await touchIdentityLogin(database, "google", profile.googleSub, createdAt);
+    await setSessionCookie(c, user);
+
+    return c.json(success({ user: toPublicUser(user) }));
+  } catch (error) {
+    return c.json(
+      failure(error instanceof Error ? error.message : "개발용 로그인 처리에 실패했습니다."),
+      400
+    );
+  }
+});
+
 app.post("/api/auth/google/verify", async (c) => {
   try {
-    const body = await c.req.json<{ credential?: string; intent?: "public" | "admin" }>();
+    const body = await c.req.json<{ credential?: string }>();
     const credential = requireText(body.credential, "Google credential");
     const profile = await verifyGoogleIdToken(c.env.GOOGLE_CLIENT_ID || "", credential);
-    return completeGoogleSignIn(c, profile, body.intent === "admin" ? "admin" : "public");
+    return completeGoogleSignIn(c, profile, {
+      requiredRole: "advertiser",
+      registrationRole: "advertiser"
+    });
   } catch (error) {
     return c.json(
       failure(error instanceof Error ? error.message : "Google 로그인 처리에 실패했습니다."),
@@ -310,10 +557,31 @@ app.post("/api/auth/google/verify", async (c) => {
 
 app.post("/api/auth/google/oauth/verify", async (c) => {
   try {
-    const body = await c.req.json<{ accessToken?: string; intent?: "public" | "admin" }>();
+    const body = await c.req.json<{ accessToken?: string }>();
     const accessToken = requireText(body.accessToken, "Google access token");
     const profile = await verifyGoogleAccessToken(accessToken);
-    return completeGoogleSignIn(c, profile, body.intent === "admin" ? "admin" : "public");
+    return completeGoogleSignIn(c, profile, {
+      requiredRole: "advertiser",
+      registrationRole: "advertiser"
+    });
+  } catch (error) {
+    return c.json(
+      failure(error instanceof Error ? error.message : "Google 로그인 처리에 실패했습니다."),
+      400
+    );
+  }
+});
+
+app.post("/api/mobile/auth/google/oauth/verify", async (c) => {
+  try {
+    const body = await c.req.json<{ accessToken?: string }>();
+    const accessToken = requireText(body.accessToken, "Google access token");
+    const profile = await verifyGoogleAccessToken(accessToken);
+
+    return completeGoogleSignIn(c, profile, {
+      requiredRole: "student",
+      registrationRole: "student"
+    });
   } catch (error) {
     return c.json(
       failure(error instanceof Error ? error.message : "Google 로그인 처리에 실패했습니다."),
@@ -361,6 +629,65 @@ app.post("/api/dev/google/reset", async (c) => {
   } catch (error) {
     return c.json(
       failure(error instanceof Error ? error.message : "Google 테스트 계정 초기화에 실패했습니다."),
+      400
+    );
+  }
+});
+
+app.post("/api/dev/registration/reset", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("이 초기화 기능은 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const body = await c.req.json<{
+      email?: string;
+      walletAddress?: string;
+    }>();
+    const email = String(body.email || "").trim().toLowerCase();
+    const walletAddressInput = String(body.walletAddress || "").trim();
+
+    if (!email && !walletAddressInput) {
+      return c.json(failure("초기화할 이메일 또는 지갑 주소를 입력해 주세요."), 400);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const matchedUsers = new Map<string, UserRow>();
+    let normalizedWalletAddress = "";
+
+    if (email) {
+      const users = await findUsersByEmail(database, email);
+
+      for (const user of users) {
+        matchedUsers.set(user.id, user);
+      }
+    }
+
+    if (walletAddressInput) {
+      normalizedWalletAddress = normalizeWalletAddress(walletAddressInput);
+      const user = await findUserByWalletAddress(database, normalizedWalletAddress);
+
+      if (user) {
+        matchedUsers.set(user.id, user);
+      }
+    }
+
+    for (const user of matchedUsers.values()) {
+      await deleteUserTestData(database, user.id);
+    }
+
+    deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+
+    return c.json(
+      success({
+        removed: matchedUsers.size,
+        email,
+        walletAddress: normalizedWalletAddress
+      })
+    );
+  } catch (error) {
+    return c.json(
+      failure(error instanceof Error ? error.message : "가입 테스트 데이터 초기화에 실패했습니다."),
       400
     );
   }
@@ -485,56 +812,30 @@ app.post("/api/auth/wallet/verify", async (c) => {
     const walletAddress = normalizeWalletAddress(requireText(body.walletAddress, "지갑 주소"));
     const nonce = requireText(body.nonce, "nonce");
     const signature = requireText(body.signature, "서명");
-    const database = requireDatabaseBinding(c.env);
-    const nonceRow = await findWalletNonce(database, walletAddress, nonce);
-
-    if (!nonceRow) {
-      return c.json(failure("유효한 nonce를 찾지 못했습니다."), 401);
-    }
-
-    if (new Date(nonceRow.expires_at).getTime() <= Date.now()) {
-      return c.json(failure("nonce가 만료되었습니다."), 401);
-    }
-
-    const recovered = recoverWalletAddress(nonceRow.message, signature);
-
-    if (recovered !== walletAddress) {
-      return c.json(failure("서명한 지갑 주소가 요청한 주소와 다릅니다."), 401);
-    }
-
-    await markWalletNonceUsed(database, nonceRow.id, new Date().toISOString());
-    const user = await findUserByWalletAddress(database, walletAddress);
-
-    if (!user) {
-      const ticket = await issueRegistrationTicket(c.env, {
-        authMethod: "wallet",
-        walletAddress
-      });
-
-      return c.json(
-        success({
-          registrationRequired: true,
-          ticket,
-          profile: {
-            walletAddress
-          }
-        })
-      );
-    }
-
-    if (user.status === "banned") {
-      return c.json(failure(user.ban_reason || "이 계정은 현재 이용이 제한되어 있습니다."), 403);
-    }
-
-    await touchIdentityLogin(database, "wallet", walletAddress, new Date().toISOString());
-    await setSessionCookie(c, user);
-
+    return completeWalletSignIn(c, { walletAddress, nonce, signature });
+  } catch (error) {
     return c.json(
-      success({
-        registrationRequired: false,
-        user: toPublicUser(user)
-      })
+      failure(error instanceof Error ? error.message : "지갑 로그인 처리에 실패했습니다."),
+      400
     );
+  }
+});
+
+app.post("/api/mobile/auth/wallet/verify", async (c) => {
+  try {
+    const body = await c.req.json<{
+      walletAddress?: string;
+      nonce?: string;
+      signature?: string;
+    }>();
+    const walletAddress = normalizeWalletAddress(requireText(body.walletAddress, "지갑 주소"));
+    const nonce = requireText(body.nonce, "nonce");
+    const signature = requireText(body.signature, "서명");
+
+    return completeWalletSignIn(c, { walletAddress, nonce, signature }, {
+      requiredRole: "student",
+      registrationRole: "student"
+    });
   } catch (error) {
     return c.json(
       failure(error instanceof Error ? error.message : "지갑 로그인 처리에 실패했습니다."),
@@ -643,68 +944,20 @@ app.post("/api/account/wallet/unlink", async (c) => {
 
 app.post("/api/auth/register", async (c) => {
   try {
-    const body = await c.req.json<{
-      ticket?: string;
-      role?: string;
-      name?: string;
-      email?: string;
-      phone?: string;
-      companyName?: string;
-    }>();
-    const role = requireText(body.role, "역할");
+    const body = await c.req.json<RegisterBody>();
+    return completeRegistration(c, body, { forceRole: "advertiser" });
+  } catch (error) {
+    return c.json(
+      failure(error instanceof Error ? error.message : "회원가입 처리에 실패했습니다."),
+      400
+    );
+  }
+});
 
-    if (!["student", "advertiser"].includes(role)) {
-      return c.json(failure("공개 가입은 일반 사용자 또는 광고주만 가능합니다."), 403);
-    }
-
-    const ticket = requireText(body.ticket, "가입 티켓");
-    const payload = await verifyToken<RegistrationPayload>(requireSessionSecret(c.env), ticket);
-
-    if (payload.type !== "register") {
-      return c.json(failure("가입 티켓 형식이 올바르지 않습니다."), 400);
-    }
-
-    const name = requireText(body.name || payload.name, "이름");
-    const phone = requireText(body.phone, "전화번호");
-    const email =
-      payload.authMethod === "google"
-        ? requireText(payload.email, "Google 이메일")
-        : requireText(body.email, "이메일").toLowerCase();
-    const database = requireDatabaseBinding(c.env);
-    const existing = await findUserByEmail(database, email);
-
-    if (existing) {
-      return c.json(failure("이미 사용 중인 이메일입니다."), 409);
-    }
-
-    const userId = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-
-    await createUserWithIdentity(database, {
-      id: userId,
-      role: role as "student" | "advertiser",
-      name,
-      email,
-      phone,
-      avatarUrl: payload.avatarUrl || "",
-      companyName: role === "advertiser" ? requireText(body.companyName, "회사명") : "",
-      googleSub: payload.authMethod === "google" ? requireText(payload.googleSub, "Google 계정") : undefined,
-      walletAddress:
-        payload.authMethod === "wallet"
-          ? normalizeWalletAddress(requireText(payload.walletAddress, "지갑 주소"))
-          : undefined,
-      createdAt
-    });
-
-    const user = await findUserById(database, userId);
-
-    if (!user) {
-      return c.json(failure("가입 후 사용자를 불러오지 못했습니다."), 500);
-    }
-
-    await setSessionCookie(c, user);
-
-    return c.json(success({ user: toPublicUser(user) }));
+app.post("/api/mobile/auth/register", async (c) => {
+  try {
+    const body = await c.req.json<RegisterBody>();
+    return completeRegistration(c, body, { forceRole: "student" });
   } catch (error) {
     return c.json(
       failure(error instanceof Error ? error.message : "회원가입 처리에 실패했습니다."),

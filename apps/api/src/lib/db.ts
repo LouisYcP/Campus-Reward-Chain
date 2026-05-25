@@ -1,6 +1,6 @@
 export type UserRow = {
   id: string;
-  role: "student" | "advertiser" | "admin";
+  role: "student" | "advertiser";
   status: "active" | "banned" | "pending";
   name: string;
   email: string;
@@ -48,6 +48,26 @@ export async function findUserByEmail(db: D1Database, email: string) {
   return db
     .prepare(`${USER_SELECT} WHERE lower(users.email) = lower(?)`)
     .bind(email)
+    .first<UserRow>();
+}
+
+export async function findUsersByEmail(db: D1Database, email: string) {
+  const result = await db
+    .prepare(`${USER_SELECT} WHERE lower(users.email) = lower(?)`)
+    .bind(email)
+    .all<UserRow>();
+
+  return result.results || [];
+}
+
+export async function findUserByEmailAndRole(
+  db: D1Database,
+  email: string,
+  role: "student" | "advertiser"
+) {
+  return db
+    .prepare(`${USER_SELECT} WHERE lower(users.email) = lower(?) AND users.role = ?`)
+    .bind(email, role)
     .first<UserRow>();
 }
 
@@ -218,7 +238,7 @@ export async function createUserWithIdentity(
   db: D1Database,
   input: {
     id: string;
-    role: "student" | "advertiser" | "admin";
+    role: "student" | "advertiser";
     name: string;
     email: string;
     phone: string;
@@ -275,29 +295,9 @@ export async function createUserWithIdentity(
   }
 }
 
-export async function findAdminAllowlistMatch(
-  db: D1Database,
-  email: string,
-  googleSub: string
-) {
-  return db
-    .prepare(
-      `
-        SELECT *
-        FROM admin_allowlist
-        WHERE lower(email) = lower(?)
-           OR provider_subject = ?
-        LIMIT 1
-      `
-    )
-    .bind(email, googleSub)
-    .first();
-}
-
 export async function deleteUserTestData(db: D1Database, userId: string) {
   await db.batch([
     db.prepare("UPDATE users SET banned_by_user_id = NULL WHERE banned_by_user_id = ?").bind(userId),
-    db.prepare("UPDATE admin_allowlist SET created_by_user_id = NULL WHERE created_by_user_id = ?").bind(userId),
     db.prepare("DELETE FROM chain_transactions WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM withdrawals WHERE student_user_id = ?").bind(userId),
     db.prepare("DELETE FROM participations WHERE student_user_id = ?").bind(userId),

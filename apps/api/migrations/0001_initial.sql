@@ -2,10 +2,10 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  role TEXT NOT NULL CHECK (role IN ('student', 'advertiser', 'admin')),
+  role TEXT NOT NULL CHECK (role IN ('student', 'advertiser')),
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'banned', 'pending')),
   name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL,
   phone TEXT,
   avatar_url TEXT,
   company_name TEXT,
@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS users (
   banned_by_user_id TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  FOREIGN KEY (banned_by_user_id) REFERENCES users(id)
+  FOREIGN KEY (banned_by_user_id) REFERENCES users(id),
+  UNIQUE (role, email)
 );
 
 CREATE TABLE IF NOT EXISTS auth_identities (
@@ -35,17 +36,6 @@ CREATE TABLE IF NOT EXISTS auth_identities (
 
 CREATE INDEX IF NOT EXISTS idx_auth_identities_user_id
   ON auth_identities(user_id);
-
-CREATE TABLE IF NOT EXISTS admin_allowlist (
-  id TEXT PRIMARY KEY,
-  email TEXT UNIQUE,
-  provider TEXT NOT NULL DEFAULT 'google',
-  provider_subject TEXT UNIQUE,
-  note TEXT,
-  created_at TEXT NOT NULL,
-  created_by_user_id TEXT,
-  FOREIGN KEY (created_by_user_id) REFERENCES users(id)
-);
 
 CREATE TABLE IF NOT EXISTS wallet_login_nonces (
   id TEXT PRIMARY KEY,

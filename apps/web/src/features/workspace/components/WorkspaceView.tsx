@@ -7,8 +7,8 @@ type WorkspaceViewProps = {
   currentUser: PublicUser;
   appDisplayName: string;
   config: PublicConfig;
-  isAdminRoute: boolean;
   busyAction: string | null;
+  surface?: "dashboard" | "mobile";
   onWalletLink: () => void;
   onWalletUnlink: () => void;
   onLogout: () => void;
@@ -17,13 +17,11 @@ type WorkspaceViewProps = {
 function DefaultWorkspace({
   currentUser,
   appDisplayName,
-  config,
-  deniedAdminAccess
+  config
 }: {
   currentUser: PublicUser;
   appDisplayName: string;
   config: PublicConfig;
-  deniedAdminAccess: boolean;
 }) {
   const organizationTitle =
     currentUser.role === "advertiser"
@@ -46,11 +44,7 @@ function DefaultWorkspace({
             <span className="status-pill status-pill-soft">{currentUser.status}</span>
           </div>
           <h1>{currentUser.name}</h1>
-          <p>
-            {deniedAdminAccess
-              ? "이 계정은 공개 사용자 세션으로 로그인되었습니다. 관리자 패널은 allowlist된 관리자만 접근할 수 있습니다."
-              : `${appDisplayName}에 로그인되었습니다. 다음 단계로 사용자 전용 미션/보상 화면을 이어서 붙이면 됩니다.`}
-          </p>
+          <p>{`${appDisplayName}에 로그인되었습니다. 다음 단계로 사용자 전용 미션/보상 화면을 이어서 붙이면 됩니다.`}</p>
         </div>
       </div>
 
@@ -81,15 +75,27 @@ export function WorkspaceView({
   currentUser,
   appDisplayName,
   config,
-  isAdminRoute,
   busyAction,
+  surface = "dashboard",
   onWalletLink,
   onWalletUnlink,
   onLogout
 }: WorkspaceViewProps) {
-  const deniedAdminAccess = isAdminRoute && currentUser.role !== "admin";
+  if (surface === "mobile" || currentUser.role === "student") {
+    return (
+      <main className="workspace-shell student-workspace-shell">
+        <StudentMobileView
+          currentUser={currentUser}
+          config={config}
+          busyAction={busyAction}
+          onWalletLink={onWalletLink}
+          onLogout={onLogout}
+        />
+      </main>
+    );
+  }
 
-  if (currentUser.role === "advertiser" && !deniedAdminAccess) {
+  if (currentUser.role === "advertiser") {
     return (
       <main className="workspace-shell advertiser-workspace-shell">
         <AdvertiserDashboard
@@ -98,20 +104,6 @@ export function WorkspaceView({
           busyAction={busyAction}
           onWalletLink={onWalletLink}
           onWalletUnlink={onWalletUnlink}
-          onLogout={onLogout}
-        />
-      </main>
-    );
-  }
-
-  if (currentUser.role === "student" && !deniedAdminAccess) {
-    return (
-      <main className="workspace-shell student-workspace-shell">
-        <StudentMobileView
-          currentUser={currentUser}
-          config={config}
-          busyAction={busyAction}
-          onWalletLink={onWalletLink}
           onLogout={onLogout}
         />
       </main>
@@ -129,23 +121,21 @@ export function WorkspaceView({
             </div>
           </div>
 
-          {currentUser.role !== "admin" ? (
-            <button
-              className={currentUser.walletAddress ? "wallet-connect-chip wallet-connect-chip-linked" : "wallet-connect-chip"}
-              type="button"
-              onClick={onWalletLink}
-              disabled={Boolean(currentUser.walletAddress) || busyAction === "wallet-link"}
-            >
-              <span className="wallet-connect-label">Wallet Connect</span>
-              <strong>
-                {busyAction === "wallet-link"
-                  ? "Connecting..."
-                  : currentUser.walletAddress
-                    ? shortenWalletAddress(currentUser.walletAddress)
-                    : "Connect MetaMask"}
-              </strong>
-            </button>
-          ) : null}
+          <button
+            className={currentUser.walletAddress ? "wallet-connect-chip wallet-connect-chip-linked" : "wallet-connect-chip"}
+            type="button"
+            onClick={onWalletLink}
+            disabled={Boolean(currentUser.walletAddress) || busyAction === "wallet-link"}
+          >
+            <span className="wallet-connect-label">Wallet Connect</span>
+            <strong>
+              {busyAction === "wallet-link"
+                ? "Connecting..."
+                : currentUser.walletAddress
+                  ? shortenWalletAddress(currentUser.walletAddress)
+                  : "Connect MetaMask"}
+            </strong>
+          </button>
         </div>
         <button className="logout-button" disabled={busyAction === "logout"} onClick={onLogout}>
           {busyAction === "logout" ? "Signing out..." : "Sign out"}
@@ -156,7 +146,6 @@ export function WorkspaceView({
         currentUser={currentUser}
         appDisplayName={appDisplayName}
         config={config}
-        deniedAdminAccess={deniedAdminAccess}
       />
     </main>
   );

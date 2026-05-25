@@ -23,15 +23,17 @@ export function AdvertiserSidebar({
     <aside className="advdash-sidebar">
       <div className="advdash-sidebar-top">
         <div className="advdash-account-card">
-          <p className="advdash-account-eyebrow">Account</p>
-          <strong className="advdash-account-title">{currentUser.companyName || currentUser.name}</strong>
-          <div className="advdash-account-wallet-copy">
+          <div className="advdash-account-field">
+            <p className="advdash-account-eyebrow">Account</p>
+            <strong className="advdash-account-title">{currentUser.companyName || currentUser.name}</strong>
+          </div>
+          <div className="advdash-account-field">
             <p className="advdash-account-wallet-label">Email Address</p>
             <strong>{currentUser.email}</strong>
           </div>
 
-          <div className="advdash-account-wallet-block">
-            {!currentUser.walletAddress ? (
+          {!currentUser.walletAddress ? (
+            <div className="advdash-account-wallet-block">
               <button
                 className="provider-button provider-button-wallet advdash-account-wallet-connect"
                 type="button"
@@ -45,13 +47,13 @@ export function AdvertiserSidebar({
                   </span>
                 </span>
               </button>
-            ) : (
-              <div className="advdash-account-wallet-copy">
-                <p className="advdash-account-wallet-label">Wallet Address</p>
-                <strong>{shortenWalletAddress(currentUser.walletAddress)}</strong>
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="advdash-account-field">
+              <p className="advdash-account-wallet-label">Wallet Address</p>
+              <strong>{shortenWalletAddress(currentUser.walletAddress)}</strong>
+            </div>
+          )}
         </div>
 
         <nav className="advdash-nav" aria-label="Advertiser navigation">

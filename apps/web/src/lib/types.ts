@@ -1,6 +1,7 @@
 export type AuthConfig = {
   googleEnabled: boolean;
   googleClientId: string;
+  googleIosClientId: string;
   appleEnabled: boolean;
   kakaoEnabled: boolean;
   lineEnabled: boolean;
@@ -17,20 +18,16 @@ export type PublicConfig = {
     mode: string;
     tokenSymbol: string;
   };
-  admin: {
-    allowlistEnabled: boolean;
-  };
   setup: {
     databaseReady: boolean;
     sessionSecretReady: boolean;
     googleClientReady: boolean;
-    adminAllowlistReady: boolean;
   };
 };
 
 export type PublicUser = {
   id: string;
-  role: "student" | "advertiser" | "admin";
+  role: "student" | "advertiser";
   status: "active" | "banned" | "pending";
   name: string;
   email: string;

@@ -28,7 +28,6 @@ export function AdvertiserOverviewPage() {
         <article className="advdash-surface advdash-panel">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Campaign status</p>
               <h2>광고 상태 분포</h2>
             </div>
             <span className="advdash-pill">Today</span>
@@ -55,7 +54,6 @@ export function AdvertiserOverviewPage() {
         <article className="advdash-surface advdash-panel">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Top campaigns</p>
               <h2>가장 인기 있던 광고</h2>
             </div>
             <span className="advdash-pill">Top 3</span>
@@ -80,7 +78,6 @@ export function AdvertiserOverviewPage() {
         <article className="advdash-surface advdash-panel">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Participation trend</p>
               <h2>광고 참여 인원 수 추이</h2>
             </div>
             <span className="advdash-pill">Last 7 days</span>
@@ -102,7 +99,6 @@ export function AdvertiserOverviewPage() {
         <article className="advdash-surface advdash-panel">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Activities</p>
               <h2>최근 활동</h2>
             </div>
           </div>

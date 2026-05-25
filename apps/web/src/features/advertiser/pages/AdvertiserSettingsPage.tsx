@@ -25,7 +25,6 @@ export function AdvertiserSettingsPage({
         <article className="advdash-surface advdash-panel advdash-settings-panel">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Account</p>
               <h2>계정 정보</h2>
             </div>
           </div>
@@ -47,7 +46,6 @@ export function AdvertiserSettingsPage({
         <article className="advdash-surface advdash-panel advdash-settings-panel">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Wallet</p>
               <h2>지갑 연결</h2>
             </div>
           </div>
@@ -92,7 +90,6 @@ export function AdvertiserSettingsPage({
         <article className="advdash-surface advdash-panel advdash-settings-panel advdash-settings-panel-wide">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Tutorial</p>
               <h2>운영 가이드</h2>
             </div>
           </div>
@@ -108,7 +105,6 @@ export function AdvertiserSettingsPage({
         <article className="advdash-surface advdash-panel advdash-settings-panel advdash-settings-panel-wide">
           <div className="advdash-panel-header">
             <div>
-              <p className="advdash-panel-label">Session</p>
               <h2>세션</h2>
             </div>
           </div>

@@ -8,6 +8,7 @@ export const fallbackConfig: PublicConfig = {
   auth: {
     googleEnabled: false,
     googleClientId: "",
+    googleIosClientId: "",
     appleEnabled: false,
     kakaoEnabled: false,
     lineEnabled: false,
@@ -19,13 +20,9 @@ export const fallbackConfig: PublicConfig = {
     mode: "testnet",
     tokenSymbol: "USDC"
   },
-  admin: {
-    allowlistEnabled: false
-  },
   setup: {
     databaseReady: true,
     sessionSecretReady: true,
-    googleClientReady: false,
-    adminAllowlistReady: false
+    googleClientReady: false
   }
 };

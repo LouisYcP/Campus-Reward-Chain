@@ -16,15 +16,16 @@ function toInt(value) {
 
 function isNodeVersionReady(version) {
   const normalized = String(version || "").replace(/^v/, "");
-  const [majorRaw, minorRaw] = normalized.split(".");
+  const [majorRaw, minorRaw, patchRaw] = normalized.split(".");
   const major = toInt(majorRaw);
   const minor = toInt(minorRaw);
+  const patch = toInt(patchRaw);
 
-  if (major > 20) {
+  if (major > 22) {
     return true;
   }
 
-  return major === 20 && minor >= 19;
+  return major === 22 && (minor > 12 || (minor === 12 && patch >= 0));
 }
 
 function parseEnvFile(contents) {
@@ -78,7 +79,7 @@ async function main() {
     Boolean(devVars.SESSION_SECRET) &&
     devVars.SESSION_SECRET !== "replace-with-a-long-random-string";
   const googleClientReady = Boolean(devVars.GOOGLE_CLIENT_ID);
-  const adminAllowlistReady = Boolean(devVars.ADMIN_EMAIL_ALLOWLIST || devVars.ADMIN_GOOGLE_SUB_ALLOWLIST);
+  const googleIosClientReady = Boolean(devVars.GOOGLE_IOS_CLIENT_ID);
 
   console.log("Campus Reward Chain API setup");
   console.log(`Workspace: ${apiDir}`);
@@ -89,7 +90,7 @@ async function main() {
     console.log("");
   }
 
-  printStatus("Node 20.19+ or 22", nodeReady, `current ${process.version}`);
+  printStatus("Node 22.12+", nodeReady, `current ${process.version}`);
   printStatus("D1 database_id in wrangler.toml", databaseReady, databaseId || "missing");
   printStatus(
     "SESSION_SECRET in .dev.vars",
@@ -102,9 +103,9 @@ async function main() {
     googleClientReady ? "configured" : "missing"
   );
   printStatus(
-    "Admin allowlist in .dev.vars",
-    adminAllowlistReady,
-    adminAllowlistReady ? "configured" : "optional for public login, required for /admin"
+    "GOOGLE_IOS_CLIENT_ID in .dev.vars",
+    googleIosClientReady,
+    googleIosClientReady ? "configured" : "needed for iPhone Google login"
   );
 
   console.log("");

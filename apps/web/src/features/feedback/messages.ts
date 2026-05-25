@@ -10,10 +10,6 @@ export const flashMessages = {
     tone: "error",
     message
   }),
-  adminAllowlistDenied: (): FlashMessage => ({
-    tone: "error",
-    message: "이 구글 계정은 관리자 리스트에 없습니다."
-  }),
   googleRegistrationReady: (): FlashMessage => ({
     tone: "info",
     message: "인증이 성공적으로 완료되었습니다!"
@@ -39,6 +35,26 @@ export const flashMessages = {
     message: `${email}에 연결된 테스트 계정을 찾지 못했습니다.`
   }),
   googleResetFailed: (message: string): FlashMessage => ({
+    tone: "error",
+    message
+  }),
+  registrationResetRemoved: (count: number): FlashMessage => ({
+    tone: "success",
+    message: `가입 테스트 데이터 ${count}건을 초기화했습니다.`
+  }),
+  registrationResetMissing: (): FlashMessage => ({
+    tone: "info",
+    message: "초기화할 가입내역을 찾지 못했습니다."
+  }),
+  registrationResetFailed: (message: string): FlashMessage => ({
+    tone: "error",
+    message
+  }),
+  devLoginSuccess: (): FlashMessage => ({
+    tone: "success",
+    message: "개발용 학생 계정으로 로그인했습니다."
+  }),
+  devLoginFailed: (message: string): FlashMessage => ({
     tone: "error",
     message
   }),

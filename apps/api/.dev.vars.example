@@ -1,7 +1,6 @@
 SESSION_SECRET=replace-with-a-long-random-string
 GOOGLE_CLIENT_ID=replace-with-google-client-id
-ADMIN_EMAIL_ALLOWLIST=admin@example.com
-ADMIN_GOOGLE_SUB_ALLOWLIST=
+GOOGLE_IOS_CLIENT_ID=replace-with-google-ios-client-id
 APP_NAME=K-AD
 APP_BASE_URL=http://127.0.0.1:5173
 CHAIN_NAME=sepolia

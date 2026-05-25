@@ -10,17 +10,26 @@ type AuthPanelProps = {
   showRegistration: boolean;
   pendingRegistration: PendingRegistration | null;
   registerForm: RegisterFormState;
+  devResetEmail: string;
+  devResetWalletAddress: string;
   loading: boolean;
   setupIssues: string[];
   googleEnabled: boolean;
+  showDevLogin: boolean;
   showGoogleReset: boolean;
+  showRegistrationReset: boolean;
   showWalletButton: boolean;
   busyAction: string | null;
   isBusy: boolean;
+  forcedRegistrationRole: "student" | "advertiser" | null;
   onGoogleAuth: () => void;
+  onDevStudentLogin: () => void;
   onGoogleReset: () => void;
   onWalletAuth: () => void;
   onWalletReset: () => void;
+  onRegistrationReset: () => void;
+  onDevResetEmailChange: (value: string) => void;
+  onDevResetWalletAddressChange: (value: string) => void;
   onRegisterSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRegisterFieldChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onRegisterRoleChange: (role: "student" | "advertiser") => void;
@@ -57,6 +66,7 @@ function RegistrationSection({
   pendingRegistration,
   registerForm,
   busyAction,
+  forcedRegistrationRole,
   onRegisterSubmit,
   onRegisterFieldChange,
   onRegisterRoleChange,
@@ -65,6 +75,7 @@ function RegistrationSection({
   pendingRegistration: PendingRegistration;
   registerForm: RegisterFormState;
   busyAction: string | null;
+  forcedRegistrationRole: "student" | "advertiser" | null;
   onRegisterSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRegisterFieldChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onRegisterRoleChange: (role: "student" | "advertiser") => void;
@@ -86,22 +97,24 @@ function RegistrationSection({
         </div>
       </div>
 
-      <div className="role-switch" role="tablist" aria-label="Role selection">
-        <button
-          type="button"
-          className={registerForm.role === "student" ? "role-chip role-chip-active" : "role-chip"}
-          onClick={() => onRegisterRoleChange("student")}
-        >
-          일반 사용자
-        </button>
-        <button
-          type="button"
-          className={registerForm.role === "advertiser" ? "role-chip role-chip-active" : "role-chip"}
-          onClick={() => onRegisterRoleChange("advertiser")}
-        >
-          광고주
-        </button>
-      </div>
+      {forcedRegistrationRole ? null : (
+        <div className="role-switch" role="tablist" aria-label="Role selection">
+          <button
+            type="button"
+            className={registerForm.role === "student" ? "role-chip role-chip-active" : "role-chip"}
+            onClick={() => onRegisterRoleChange("student")}
+          >
+            일반 사용자
+          </button>
+          <button
+            type="button"
+            className={registerForm.role === "advertiser" ? "role-chip role-chip-active" : "role-chip"}
+            onClick={() => onRegisterRoleChange("advertiser")}
+          >
+            광고주
+          </button>
+        </div>
+      )}
 
       <form className="register-form" onSubmit={onRegisterSubmit}>
         <label className="field field-full">
@@ -173,19 +186,37 @@ function RegistrationSection({
 function DevResetActions({
   googleEnabled,
   showResetButtons,
+  showDevLogin,
+  showRegistrationReset,
+  devResetEmail,
+  devResetWalletAddress,
   busyAction,
   isBusy,
+  onDevStudentLogin,
   onGoogleReset,
-  onWalletReset
+  onWalletReset,
+  onRegistrationReset,
+  onDevResetEmailChange,
+  onDevResetWalletAddressChange
 }: {
   googleEnabled: boolean;
   showResetButtons: boolean;
+  showDevLogin: boolean;
+  showRegistrationReset: boolean;
+  devResetEmail: string;
+  devResetWalletAddress: string;
   busyAction: string | null;
   isBusy: boolean;
+  onDevStudentLogin: () => void;
   onGoogleReset: () => void;
   onWalletReset: () => void;
+  onRegistrationReset: () => void;
+  onDevResetEmailChange: (value: string) => void;
+  onDevResetWalletAddressChange: (value: string) => void;
 }) {
-  if (!showResetButtons) {
+  const canResetRegistration = Boolean(devResetEmail.trim() || devResetWalletAddress.trim());
+
+  if (!showResetButtons && !showDevLogin && !showRegistrationReset) {
     return null;
   }
 
@@ -193,17 +224,51 @@ function DevResetActions({
     <details className="dev-reset-panel">
       <summary>개발 도구</summary>
       <div className="dev-reset-actions">
-        <button
-          className="text-button text-button-muted"
-          type="button"
-          onClick={onGoogleReset}
-          disabled={isBusy || !googleEnabled}
-        >
-          {busyAction === "google-reset" ? "초기화 중..." : "Google 테스트 계정 초기화"}
-        </button>
-        <button className="text-button text-button-muted" type="button" onClick={onWalletReset} disabled={isBusy}>
-          {busyAction === "wallet-reset" ? "초기화 중..." : "MetaMask 테스트 계정 초기화"}
-        </button>
+        {showDevLogin ? (
+          <button className="text-button text-button-muted" type="button" onClick={onDevStudentLogin} disabled={isBusy}>
+            {busyAction === "dev-login" ? "로그인 중..." : "iPhone 테스트 로그인"}
+          </button>
+        ) : null}
+        {showRegistrationReset ? (
+          <div className="dev-reset-box">
+            <p>가입 테스트 초기화</p>
+            <input
+              value={devResetEmail}
+              onChange={(event) => onDevResetEmailChange(event.target.value)}
+              placeholder="이메일"
+              disabled={isBusy}
+            />
+            <input
+              value={devResetWalletAddress}
+              onChange={(event) => onDevResetWalletAddressChange(event.target.value)}
+              placeholder="지갑 주소"
+              disabled={isBusy}
+            />
+            <button
+              className="text-button text-button-muted"
+              type="button"
+              onClick={onRegistrationReset}
+              disabled={isBusy || !canResetRegistration}
+            >
+              {busyAction === "registration-reset" ? "초기화 중..." : "가입내역 초기화"}
+            </button>
+          </div>
+        ) : null}
+        {showResetButtons ? (
+          <>
+            <button
+              className="text-button text-button-muted"
+              type="button"
+              onClick={onGoogleReset}
+              disabled={isBusy || !googleEnabled}
+            >
+              {busyAction === "google-reset" ? "초기화 중..." : "Google 테스트 계정 초기화"}
+            </button>
+            <button className="text-button text-button-muted" type="button" onClick={onWalletReset} disabled={isBusy}>
+              {busyAction === "wallet-reset" ? "초기화 중..." : "MetaMask 테스트 계정 초기화"}
+            </button>
+          </>
+        ) : null}
       </div>
     </details>
   );
@@ -211,24 +276,40 @@ function DevResetActions({
 
 function SignInActions({
   googleEnabled,
+  showDevLogin,
   showGoogleReset,
+  showRegistrationReset,
   showWalletButton,
+  devResetEmail,
+  devResetWalletAddress,
   busyAction,
   isBusy,
   onGoogleAuth,
+  onDevStudentLogin,
   onGoogleReset,
   onWalletAuth,
-  onWalletReset
+  onWalletReset,
+  onRegistrationReset,
+  onDevResetEmailChange,
+  onDevResetWalletAddressChange
 }: {
   googleEnabled: boolean;
+  showDevLogin: boolean;
   showGoogleReset: boolean;
+  showRegistrationReset: boolean;
   showWalletButton: boolean;
+  devResetEmail: string;
+  devResetWalletAddress: string;
   busyAction: string | null;
   isBusy: boolean;
   onGoogleAuth: () => void;
+  onDevStudentLogin: () => void;
   onGoogleReset: () => void;
   onWalletAuth: () => void;
   onWalletReset: () => void;
+  onRegistrationReset: () => void;
+  onDevResetEmailChange: (value: string) => void;
+  onDevResetWalletAddressChange: (value: string) => void;
 }) {
   const showResetButtons = showGoogleReset;
 
@@ -260,10 +341,18 @@ function SignInActions({
       <DevResetActions
         googleEnabled={googleEnabled}
         showResetButtons={showResetButtons}
+        showDevLogin={showDevLogin}
+        showRegistrationReset={showRegistrationReset}
+        devResetEmail={devResetEmail}
+        devResetWalletAddress={devResetWalletAddress}
         busyAction={busyAction}
         isBusy={isBusy}
+        onDevStudentLogin={onDevStudentLogin}
         onGoogleReset={onGoogleReset}
         onWalletReset={onWalletReset}
+        onRegistrationReset={onRegistrationReset}
+        onDevResetEmailChange={onDevResetEmailChange}
+        onDevResetWalletAddressChange={onDevResetWalletAddressChange}
       />
     </div>
   );
@@ -273,17 +362,26 @@ export function AuthPanel({
   showRegistration,
   pendingRegistration,
   registerForm,
+  devResetEmail,
+  devResetWalletAddress,
   loading,
   setupIssues,
   googleEnabled,
+  showDevLogin,
   showGoogleReset,
+  showRegistrationReset,
   showWalletButton,
   busyAction,
   isBusy,
+  forcedRegistrationRole,
   onGoogleAuth,
+  onDevStudentLogin,
   onGoogleReset,
   onWalletAuth,
   onWalletReset,
+  onRegistrationReset,
+  onDevResetEmailChange,
+  onDevResetWalletAddressChange,
   onRegisterSubmit,
   onRegisterFieldChange,
   onRegisterRoleChange,
@@ -292,7 +390,9 @@ export function AuthPanel({
   const panelClassName = [
     "auth-panel",
     showRegistration ? "auth-panel-register" : "",
-    showRegistration && registerForm.role === "advertiser" ? "auth-panel-register-advertiser" : ""
+    showRegistration && registerForm.role === "advertiser"
+      ? "auth-panel-register-advertiser"
+      : ""
   ]
     .filter(Boolean)
     .join(" ");
@@ -314,6 +414,7 @@ export function AuthPanel({
           pendingRegistration={pendingRegistration}
           registerForm={registerForm}
           busyAction={busyAction}
+          forcedRegistrationRole={forcedRegistrationRole}
           onRegisterSubmit={onRegisterSubmit}
           onRegisterFieldChange={onRegisterFieldChange}
           onRegisterRoleChange={onRegisterRoleChange}
@@ -322,14 +423,22 @@ export function AuthPanel({
       ) : (
         <SignInActions
           googleEnabled={googleEnabled}
+          showDevLogin={showDevLogin}
           showGoogleReset={showGoogleReset}
+          showRegistrationReset={showRegistrationReset}
           showWalletButton={showWalletButton}
+          devResetEmail={devResetEmail}
+          devResetWalletAddress={devResetWalletAddress}
           busyAction={busyAction}
           isBusy={isBusy}
           onGoogleAuth={onGoogleAuth}
+          onDevStudentLogin={onDevStudentLogin}
           onGoogleReset={onGoogleReset}
           onWalletAuth={onWalletAuth}
           onWalletReset={onWalletReset}
+          onRegistrationReset={onRegistrationReset}
+          onDevResetEmailChange={onDevResetEmailChange}
+          onDevResetWalletAddressChange={onDevResetWalletAddressChange}
         />
       )}
     </div>

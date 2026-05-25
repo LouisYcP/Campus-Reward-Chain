@@ -45,6 +45,7 @@ export type SessionPayload = {
 export type RegistrationPayload = {
   type: "register";
   authMethod: "google" | "wallet";
+  requiredRole?: "student" | "advertiser";
   email?: string;
   name?: string;
   avatarUrl?: string;

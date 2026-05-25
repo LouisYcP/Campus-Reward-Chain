@@ -6,7 +6,6 @@ Cloudflare Workers + Hono 기반 API입니다.
 
 - 공개 서비스용 REST API
 - Google / Wallet 인증
-- 관리자 allowlist 정책
 - 테스트넷 예치/출금 검증
 
 ## 현재 상태
@@ -21,11 +20,10 @@ Cloudflare Workers + Hono 기반 API입니다.
 - `POST /api/auth/register`
 
 공개 가입은 `student`, `advertiser`만 허용합니다.
-관리자는 공개 가입이 아니라 Google 로그인 후 allowlist 매칭 시 자동 생성되도록 설계했습니다.
 
 ## 실행 전 준비
 
-1. Node `20.19+` 또는 `22`
+1. Node `22.12+`
 2. Cloudflare D1 데이터베이스 생성
 3. `wrangler.toml`에 D1 바인딩 추가
 4. [`.dev.vars.example`](.dev.vars.example)를 복사해 `.dev.vars` 작성
@@ -42,8 +40,7 @@ npm run setup:api
 ```bash
 SESSION_SECRET=replace-with-a-long-random-string
 GOOGLE_CLIENT_ID=replace-with-google-client-id
-ADMIN_EMAIL_ALLOWLIST=admin@example.com
-ADMIN_GOOGLE_SUB_ALLOWLIST=
+GOOGLE_IOS_CLIENT_ID=replace-with-google-ios-client-id
 ```
 
 예시 명령:
@@ -70,13 +67,10 @@ migrations_dir = "migrations"
   - Google 로그인
   - MetaMask 로그인
   - 본인 확인 후 학생/광고주 회원가입
-- 숨은 관리자 경로 `/admin`
-  - Google allowlist 로그인만 허용
-  - 공개 회원가입과 MetaMask 가입은 비활성
 
 ## 다음 단계
 
 1. D1 바인딩 실제 연결
 2. campaign / mission / participation routes 구현
 3. advertiser deposit / student withdrawal testnet 연동
-4. admin hidden route와 운영 대시보드 구현
+4. 학생 모바일 워크스페이스 API 연동

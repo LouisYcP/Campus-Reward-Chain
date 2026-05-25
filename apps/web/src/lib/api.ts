@@ -1,5 +1,10 @@
 import type { AuthResult, PendingRegistration, PublicConfig, PublicUser, RegisterPayload } from "./types";
 
+type AuthSurface = "web" | "mobile";
+type SurfaceOptions = {
+  surface?: AuthSurface;
+};
+
 type ApiEnvelope<T> = {
   success: boolean;
   data: T | null;
@@ -38,12 +43,16 @@ export function getPublicConfig() {
   return apiRequest<PublicConfig>("/api/config");
 }
 
-export async function getCurrentUser() {
-  const response = await fetch("/api/auth/me", {
+function getAuthPath(surface: AuthSurface | undefined, path: string) {
+  return surface === "mobile" ? `/api/mobile/auth${path}` : `/api/auth${path}`;
+}
+
+export async function getCurrentUser(options: SurfaceOptions = {}) {
+  const response = await fetch(getAuthPath(options.surface, "/me"), {
     credentials: "include"
   });
 
-  if (response.status === 401) {
+  if (response.status === 401 || (options.surface === "mobile" && response.status === 403)) {
     return null;
   }
 
@@ -56,23 +65,30 @@ export async function getCurrentUser() {
   return payload.data.user;
 }
 
-export function logout() {
-  return apiRequest<{ ok: true }>("/api/auth/logout", {
+export function logout(options: SurfaceOptions = {}) {
+  return apiRequest<{ ok: true }>(getAuthPath(options.surface, "/logout"), {
     method: "POST"
   });
 }
 
-export function verifyGoogleCredential(credential: string, intent: "public" | "admin" = "public") {
-  return apiRequest<AuthResult>("/api/auth/google/verify", {
+export function devLogin(role: "student" | "advertiser" = "student") {
+  return apiRequest<{ user: PublicUser }>("/api/dev/login", {
     method: "POST",
-    body: { credential, intent }
+    body: { role }
   });
 }
 
-export function verifyGoogleAccessToken(accessToken: string, intent: "public" | "admin" = "public") {
-  return apiRequest<AuthResult>("/api/auth/google/oauth/verify", {
+export function verifyGoogleCredential(credential: string) {
+  return apiRequest<AuthResult>("/api/auth/google/verify", {
     method: "POST",
-    body: { accessToken, intent }
+    body: { credential }
+  });
+}
+
+export function verifyGoogleAccessToken(accessToken: string, options: SurfaceOptions = {}) {
+  return apiRequest<AuthResult>(getAuthPath(options.surface, "/google/oauth/verify"), {
+    method: "POST",
+    body: { accessToken }
   });
 }
 
@@ -83,6 +99,17 @@ export function resetGoogleTestData(accessToken: string) {
   }>("/api/dev/google/reset", {
     method: "POST",
     body: { accessToken }
+  });
+}
+
+export function resetRegistrationTestData(input: { email?: string; walletAddress?: string }) {
+  return apiRequest<{
+    removed: number;
+    email: string;
+    walletAddress: string;
+  }>("/api/dev/registration/reset", {
+    method: "POST",
+    body: input
   });
 }
 
@@ -102,8 +129,8 @@ export function verifyWalletSignature(input: {
   walletAddress: string;
   nonce: string;
   signature: string;
-}) {
-  return apiRequest<AuthResult>("/api/auth/wallet/verify", {
+}, options: SurfaceOptions = {}) {
+  return apiRequest<AuthResult>(getAuthPath(options.surface, "/wallet/verify"), {
     method: "POST",
     body: input
   });
@@ -141,8 +168,8 @@ export function resetWalletTestData(input: {
   });
 }
 
-export function registerAccount(payload: RegisterPayload) {
-  return apiRequest<{ user: PublicUser }>("/api/auth/register", {
+export function registerAccount(payload: RegisterPayload, options: SurfaceOptions = {}) {
+  return apiRequest<{ user: PublicUser }>(getAuthPath(options.surface, "/register"), {
     method: "POST",
     body: payload
   });

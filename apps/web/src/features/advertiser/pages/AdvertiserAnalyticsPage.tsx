@@ -15,7 +15,6 @@ export function AdvertiserAnalyticsPage({ previewMode, onAcknowledgePreview }: A
             <Icon name="lock" />
           </div>
           <div>
-            <p className="advdash-panel-label">Preview</p>
             <h2>Analytics는 프리뷰 모드입니다</h2>
             <p>고급 성과 분석은 추후 유료 기능으로 확장할 수 있도록 잠금 톤만 먼저 잡아둔 화면입니다.</p>
           </div>
@@ -34,7 +33,6 @@ export function AdvertiserAnalyticsPage({ previewMode, onAcknowledgePreview }: A
           >
             <div className="advdash-panel-header">
               <div>
-                <p className="advdash-panel-label">Analytics</p>
                 <h2>{card.title}</h2>
               </div>
               <span className="advdash-nav-badge">PRO</span>
