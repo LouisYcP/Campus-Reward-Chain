@@ -50,9 +50,9 @@ export const flashMessages = {
     tone: "error",
     message
   }),
-  devLoginSuccess: (): FlashMessage => ({
+  devLoginSuccess: (role: "student" | "advertiser"): FlashMessage => ({
     tone: "success",
-    message: "개발용 학생 계정으로 로그인했습니다."
+    message: role === "advertiser" ? "개발용 광고주 계정으로 로그인했습니다." : "개발용 학생 계정으로 로그인했습니다."
   }),
   devLoginFailed: (message: string): FlashMessage => ({
     tone: "error",

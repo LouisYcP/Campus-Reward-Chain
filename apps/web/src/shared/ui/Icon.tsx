@@ -13,6 +13,7 @@ type IconName =
   | "logout"
   | "pause"
   | "plus"
+  | "refresh"
   | "reward"
   | "search"
   | "target"
@@ -39,6 +40,7 @@ const icons: Record<IconName, string> = {
   logout: "M10 17l5-5-5-5M15 12H3M21 4v16",
   pause: "M8 6v12M16 6v12",
   plus: "M12 5v14M5 12h14",
+  refresh: "M20 11a8 8 0 0 0-14.8-3M4 7v5h5M4 13a8 8 0 0 0 14.8 3M20 17v-5h-5",
   reward: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 7H4a3 3 0 0 0 3 3M17 7h3a3 3 0 0 1-3 3",
   search: "M10.5 18a7.5 7.5 0 1 1 5.3-2.2L21 21",
   target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",

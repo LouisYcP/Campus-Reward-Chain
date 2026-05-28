@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "K-AD",
+    "slug": "campus-reward-chain-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": [
+      "kad",
+      "com.googleusercontent.apps.46652883251-mdvlitinjnhb0jbc0kmjt5294h9q8375"
+    ],
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.devchanpark.campusrewardchain",
+      "appleTeamId": "P4RZ9C8MX8",
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "kad",
+              "com.devchanpark.campusrewardchain",
+              "com.googleusercontent.apps.46652883251-mdvlitinjnhb0jbc0kmjt5294h9q8375"
+            ]
+          }
+        ],
+        "LSApplicationQueriesSchemes": [
+          "metamask"
+        ]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-web-browser"
+    ]
+  }
+}

@@ -1,5 +1,4 @@
 import { AdvertiserDashboard } from "../../advertiser/components/AdvertiserDashboard";
-import { StudentMobileView } from "../../student/components/StudentMobileView";
 import type { PublicConfig, PublicUser } from "../../../lib/types";
 import { getInitials, getRoleLabel, shortenWalletAddress } from "../../../shared/lib/display";
 
@@ -8,7 +7,6 @@ type WorkspaceViewProps = {
   appDisplayName: string;
   config: PublicConfig;
   busyAction: string | null;
-  surface?: "dashboard" | "mobile";
   onWalletLink: () => void;
   onWalletUnlink: () => void;
   onLogout: () => void;
@@ -76,25 +74,10 @@ export function WorkspaceView({
   appDisplayName,
   config,
   busyAction,
-  surface = "dashboard",
   onWalletLink,
   onWalletUnlink,
   onLogout
 }: WorkspaceViewProps) {
-  if (surface === "mobile" || currentUser.role === "student") {
-    return (
-      <main className="workspace-shell student-workspace-shell">
-        <StudentMobileView
-          currentUser={currentUser}
-          config={config}
-          busyAction={busyAction}
-          onWalletLink={onWalletLink}
-          onLogout={onLogout}
-        />
-      </main>
-    );
-  }
-
   if (currentUser.role === "advertiser") {
     return (
       <main className="workspace-shell advertiser-workspace-shell">

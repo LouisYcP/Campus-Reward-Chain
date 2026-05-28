@@ -226,7 +226,7 @@ function DevResetActions({
       <div className="dev-reset-actions">
         {showDevLogin ? (
           <button className="text-button text-button-muted" type="button" onClick={onDevStudentLogin} disabled={isBusy}>
-            {busyAction === "dev-login" ? "로그인 중..." : "iPhone 테스트 로그인"}
+            {busyAction === "dev-login" ? "로그인 중..." : "광고주 테스트 로그인"}
           </button>
         ) : null}
         {showRegistrationReset ? (
@@ -399,11 +399,8 @@ export function AuthPanel({
 
   return (
     <div className={panelClassName}>
-      {showRegistration ? <p className="auth-eyebrow">계정 만들기</p> : null}
       <h2>{showRegistration ? "회원가입" : "로그인"}</h2>
-      <p className="auth-panel-copy">
-        {showRegistration ? "몇 가지 정보만 입력하면 바로 워크스페이스로 이동합니다." : "Google 또는 MetaMask로 안전하게 시작하세요."}
-      </p>
+      {showRegistration ? null : <p className="auth-panel-copy">Google 또는 MetaMask로 안전하게 시작하세요.</p>}
 
       {renderSetupIssues(setupIssues)}
 

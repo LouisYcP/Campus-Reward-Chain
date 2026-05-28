@@ -1,0 +1,112 @@
+import type { MobileMission } from "./types";
+
+const now = "2026-05-26T00:00:00.000Z";
+
+export const missions: MobileMission[] = [
+  {
+    id: "mission-local-cafe",
+    campaignId: "campaign-local-cafe",
+    category: "방문",
+    title: "봄 시즌 로컬 카페 체험",
+    brand: "캠퍼스 로컬 카페",
+    location: "광운대 정문 4분",
+    reward: 8,
+    deadline: "2026-06-30",
+    duration: "12분",
+    capacity: 180,
+    participants: 128,
+    proof: "영수증 또는 매장 사진",
+    description: "매장 방문 후 지정 메뉴를 체험하고 간단한 인증을 제출하는 미션입니다.",
+    status: "available",
+    steps: ["매장 방문", "지정 메뉴 주문", "사진 또는 영수증 제출"],
+    participation: null,
+    createdAt: now,
+    updatedAt: now
+  },
+  {
+    id: "mission-sns-review",
+    campaignId: "campaign-sns-review",
+    category: "SNS",
+    title: "신제품 SNS 리뷰 남기기",
+    brand: "브랜드 캠페인",
+    location: "온라인 참여",
+    reward: 12,
+    deadline: "2026-06-20",
+    duration: "8분",
+    capacity: 120,
+    participants: 74,
+    proof: "게시물 링크",
+    description: "브랜드 콘텐츠를 확인하고 개인 SNS에 짧은 리뷰를 남기는 미션입니다.",
+    status: "active",
+    steps: ["콘텐츠 확인", "SNS 리뷰 작성", "게시물 링크 제출"],
+    participation: null,
+    createdAt: now,
+    updatedAt: now
+  },
+  {
+    id: "mission-campus-food",
+    campaignId: "campaign-campus-food",
+    category: "설문",
+    title: "캠퍼스 푸드 프로모션 설문",
+    brand: "캠퍼스 푸드",
+    location: "학생회관",
+    reward: 5,
+    deadline: "2026-07-15",
+    duration: "5분",
+    capacity: 500,
+    participants: 312,
+    proof: "설문 완료 화면",
+    description: "프로모션 선호도를 응답하고 완료 화면을 제출하는 미션입니다.",
+    status: "submitted",
+    steps: ["프로모션 확인", "설문 응답", "완료 화면 제출"],
+    participation: null,
+    createdAt: now,
+    updatedAt: now
+  },
+  {
+    id: "mission-club-event",
+    campaignId: "campaign-club-event",
+    category: "설문",
+    title: "동아리 행사 만족도 조사",
+    brand: "총동아리연합회",
+    location: "온라인 참여",
+    reward: 4,
+    deadline: "2026-06-10",
+    duration: "3분",
+    capacity: 300,
+    participants: 300,
+    proof: "자동 승인",
+    description: "동아리 행사 참여 경험을 기반으로 만족도 설문을 제출한 미션입니다.",
+    status: "approved",
+    steps: ["설문 열기", "만족도 응답", "제출 완료"],
+    participation: null,
+    createdAt: now,
+    updatedAt: now
+  },
+  {
+    id: "mission-popup-booth",
+    campaignId: "campaign-local-cafe",
+    category: "방문",
+    title: "신규 제품 팝업 방문 인증",
+    brand: "바이럴 팝업",
+    location: "도서관 앞 부스",
+    reward: 10,
+    deadline: "2026-06-30",
+    duration: "10분",
+    capacity: 90,
+    participants: 42,
+    proof: "부스 QR 인증",
+    description: "캠퍼스 팝업 부스에서 QR 체크인을 완료하고 짧은 후기를 남기는 미션입니다.",
+    status: "available",
+    steps: ["부스 방문", "QR 체크인", "짧은 후기 작성"],
+    participation: null,
+    createdAt: now,
+    updatedAt: now
+  }
+];
+
+export const activities = [
+  { id: "activity-1", title: "새 미션 추천", description: "봄 시즌 로컬 카페 체험이 열렸습니다.", time: "방금 전" },
+  { id: "activity-2", title: "보상 적립", description: "동아리 행사 만족도 조사 보상이 승인되었습니다.", time: "12분 전" },
+  { id: "activity-3", title: "제출 완료", description: "캠퍼스 푸드 프로모션 설문 제출이 접수되었습니다.", time: "오늘" }
+];

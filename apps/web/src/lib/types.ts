@@ -76,3 +76,112 @@ export type RegisterPayload = {
   phone: string;
   companyName?: string;
 };
+
+export type AdvertiserCampaignStatus = "active" | "draft" | "ended" | "paused";
+export type AdvertiserMissionSubmissionType = "image" | "text" | "mixed";
+export type AdvertiserSubmissionStatus = "joined" | "submitted" | "approved" | "rejected" | "rewarded";
+
+export type AdvertiserCampaignMission = {
+  title: string;
+  description: string;
+  conditionText: string;
+  verificationGuide: string;
+  steps: string[];
+  reward: string;
+  submissionType: AdvertiserMissionSubmissionType;
+  maxParticipants: number;
+};
+
+export type AdvertiserCampaignDto = {
+  id: string;
+  title: string;
+  description: string;
+  status: AdvertiserCampaignStatus;
+  budget: string;
+  reserved: string;
+  remainingBudget: string;
+  spent: string;
+  submissions: number;
+  approvalRate: string;
+  mission: AdvertiserCampaignMission;
+  startDate: string;
+  endDate: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AdvertiserCampaignPayload = {
+  title: string;
+  description?: string;
+  status: AdvertiserCampaignStatus;
+  budget: string;
+  spent: string;
+  submissions: number;
+  approvalRate?: string;
+  mission: AdvertiserCampaignMission;
+  startDate?: string;
+  endDate?: string;
+};
+
+export type AdvertiserSubmissionDto = {
+  id: string;
+  status: AdvertiserSubmissionStatus;
+  proofText: string;
+  proofUrl: string;
+  reviewNote: string;
+  rejectionReason: string;
+  joinedAt: string;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  rejectedAt: string | null;
+  updatedAt: string;
+  mission: {
+    id: string;
+    title: string;
+    reward: string;
+    submissionType: AdvertiserMissionSubmissionType;
+  };
+  campaign: {
+    id: string;
+    title: string;
+  };
+  student: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+  };
+};
+
+export type AdvertiserSubmissionReviewPayload = {
+  status: Extract<AdvertiserSubmissionStatus, "approved" | "rejected">;
+  reviewNote?: string;
+};
+
+export type AdvertiserDepositDto = {
+  id: string;
+  amount: string;
+  rawAmount: number;
+  status: "pending" | "confirmed" | "failed";
+  walletAddress: string;
+  txHash: string;
+  explorerUrl: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+};
+
+export type AdvertiserDepositData = {
+  summary: {
+    deposited: number;
+    available: number;
+    locked: number;
+    depositedDisplay: string;
+    availableDisplay: string;
+    lockedDisplay: string;
+  };
+  walletAddress: string;
+  escrowAddress: string;
+  deposits: AdvertiserDepositDto[];
+};

@@ -1,17 +1,3 @@
-import { AppLauncher } from "@capacitor/app-launcher";
-import { Capacitor } from "@capacitor/core";
-import type { Hex, MetamaskConnectEVM } from "@metamask/connect-evm";
-
-const MOBILE_WALLET_USER_AGENT_PATTERN = /android|iphone|ipad|ipod|mobile/i;
-const APP_NAME = "K-AD";
-const MAINNET_CHAIN_ID_HEX = "0x1" satisfies Hex;
-const SEPOLIA_CHAIN_ID_HEX = "0xaa36a7" satisfies Hex;
-const DEFAULT_MAINNET_RPC_URL = "https://cloudflare-eth.com";
-const DEFAULT_SEPOLIA_RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
-
-let metaMaskConnectClientPromise: Promise<MetamaskConnectEVM> | null = null;
-let metaMaskConnectProvider: EthereumProvider | null = null;
-
 export function encodePersonalSignMessage(message: string) {
   return `0x${Array.from(new TextEncoder().encode(message))
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -50,95 +36,6 @@ function listInjectedMetaMaskCandidates() {
 
 function getInjectedMetaMaskProvider() {
   return listInjectedMetaMaskCandidates()[0] || null;
-}
-
-function shouldUseMetaMaskConnectFallback() {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return Capacitor.isNativePlatform() || MOBILE_WALLET_USER_AGENT_PATTERN.test(window.navigator.userAgent);
-}
-
-function getDappUrl() {
-  if (typeof window === "undefined") {
-    return "https://localhost";
-  }
-
-  return window.location.origin || window.location.href;
-}
-
-function getEnvValue(key: string) {
-  return String((import.meta.env as Record<string, string | undefined>)[key] || "").trim();
-}
-
-function getSupportedNetworks() {
-  return {
-    [MAINNET_CHAIN_ID_HEX]: getEnvValue("VITE_ETHEREUM_RPC_URL") || DEFAULT_MAINNET_RPC_URL,
-    [SEPOLIA_CHAIN_ID_HEX]: getEnvValue("VITE_SEPOLIA_RPC_URL") || DEFAULT_SEPOLIA_RPC_URL
-  } satisfies Record<Hex, string>;
-}
-
-function getMetaMaskConnectOptions() {
-  const dappUrl = getDappUrl();
-  const isMobileWalletRuntime = shouldUseMetaMaskConnectFallback();
-
-  return {
-    api: {
-      supportedNetworks: getSupportedNetworks()
-    },
-    dapp: {
-      name: APP_NAME,
-      url: dappUrl,
-      iconUrl: `${dappUrl}/favicon.svg`
-    },
-    mobile: {
-      preferredOpenLink: (url: string) => {
-        void openMetaMaskDeeplink(url);
-      },
-      useDeeplink: true
-    },
-    ui: {
-      preferExtension: !isMobileWalletRuntime,
-      showInstallModal: !isMobileWalletRuntime
-    }
-  };
-}
-
-async function openMetaMaskDeeplink(url: string) {
-  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("AppLauncher")) {
-    try {
-      await AppLauncher.openUrl({ url });
-      return;
-    } catch {
-      window.location.href = url;
-      return;
-    }
-  }
-
-  window.location.href = url;
-}
-
-async function getMetaMaskConnectClient() {
-  if (!metaMaskConnectClientPromise) {
-    metaMaskConnectClientPromise = import("@metamask/connect-evm").then(({ createEVMClient }) =>
-      createEVMClient(getMetaMaskConnectOptions())
-    );
-  }
-
-  return metaMaskConnectClientPromise;
-}
-
-async function getMetaMaskConnectProvider() {
-  if (metaMaskConnectProvider) {
-    return metaMaskConnectProvider;
-  }
-
-  const client = await getMetaMaskConnectClient();
-  const provider = client.getProvider();
-
-  metaMaskConnectProvider = provider as unknown as EthereumProvider;
-  return metaMaskConnectProvider;
 }
 
 async function discoverMetaMaskProvider(timeoutMs = 250) {
@@ -184,20 +81,6 @@ export async function getMetaMaskProvider() {
   return getInjectedMetaMaskProvider();
 }
 
-export async function getConnectableMetaMaskProvider() {
-  const injectedProvider = await getMetaMaskProvider();
-
-  if (injectedProvider) {
-    return injectedProvider;
-  }
-
-  if (shouldUseMetaMaskConnectFallback()) {
-    return getMetaMaskConnectProvider();
-  }
-
-  return null;
-}
-
 export function hasInjectedMetaMaskProvider() {
   return Boolean(getInjectedMetaMaskProvider());
 }
@@ -215,33 +98,16 @@ export function hasOnlyNonMetaMaskWallets() {
 }
 
 export async function requireMetaMaskProvider() {
-  const provider = await getConnectableMetaMaskProvider();
+  const provider = await getMetaMaskProvider();
 
   if (!provider) {
-    throw new Error(
-      "MetaMask를 찾지 못했습니다. 데스크톱은 MetaMask 확장, iPhone은 MetaMask 앱이 필요합니다."
-    );
+    throw new Error("MetaMask를 찾지 못했습니다. 데스크톱 브라우저의 MetaMask 확장을 확인해 주세요.");
   }
 
   return provider;
 }
 
 export async function connectMetaMask() {
-  const injectedProvider = await getMetaMaskProvider();
-
-  if (!injectedProvider && shouldUseMetaMaskConnectFallback()) {
-    const client = await getMetaMaskConnectClient();
-    const { accounts } = await client.connect({
-      chainIds: [SEPOLIA_CHAIN_ID_HEX]
-    });
-
-    if (!accounts.length) {
-      throw new Error("연결된 MetaMask 계정을 찾지 못했습니다.");
-    }
-
-    return accounts[0];
-  }
-
   const provider = await requireMetaMaskProvider();
 
   if (hasOnlyNonMetaMaskWallets()) {
@@ -273,22 +139,6 @@ export async function connectMetaMask() {
 }
 
 export async function signWalletMessage(walletAddress: string, message: string) {
-  if (shouldUseMetaMaskConnectFallback() && !(await getMetaMaskProvider())) {
-    const client = await getMetaMaskConnectClient();
-    const { accounts, result } = await client.connectWith({
-      account: walletAddress,
-      chainIds: [SEPOLIA_CHAIN_ID_HEX],
-      method: "personal_sign",
-      params: [encodePersonalSignMessage(message), walletAddress]
-    });
-
-    if (!accounts.some((account) => account.toLowerCase() === walletAddress.toLowerCase())) {
-      throw new Error("서명한 MetaMask 계정이 연결된 지갑과 일치하지 않습니다.");
-    }
-
-    return result as string;
-  }
-
   const provider = await requireMetaMaskProvider();
 
   return (await provider.request({

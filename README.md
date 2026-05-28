@@ -1,12 +1,13 @@
 # Campus Reward Chain
 
 광고주-학생 보상 흐름을 주제로 만든 졸업작품 저장소입니다.
-현재 레포는 React 웹 앱과 Cloudflare Workers API를 기준으로 구성되어 있습니다.
+현재 레포는 광고주용 React 웹 앱, 학생용 React Native 모바일 앱, Cloudflare Workers API로 구성되어 있습니다.
 
 ## Repository Layout
 
-- [`apps/web`](apps/web): React + TypeScript + Vite 웹 앱
+- [`apps/web`](apps/web): React + TypeScript + Vite 광고주 웹 대시보드
 - [`apps/api`](apps/api): Hono + Cloudflare Workers API
+- [`apps/mobile`](apps/mobile): Expo + React Native 학생 모바일 앱
 - [`docs/`](docs): 구조/로드맵/테스트넷 관련 문서
 
 새 구조는 `Node 22.12+` 기준이며, 루트 [`.nvmrc`](.nvmrc)에 `22.12.0`을 고정해두었습니다.
@@ -19,8 +20,12 @@
 - Google / MetaMask 기반 인증 진입
 - 세션 기반 사용자 상태 렌더링
 - 광고주 워크스페이스 UI
-- 학생 모바일 워크스페이스 UI
-- Capacitor 기반 iOS 개발 빌드
+
+### `apps/mobile`
+
+- 학생 전용 로그인 / 회원가입 / 홈 / 미션 / 보상 / MY 네이티브 화면
+- 기존 `/api/mobile/auth/*` 인증 분기 사용
+- Expo 기반 iOS 개발 빌드
 
 ### `apps/api`
 
@@ -37,6 +42,7 @@
 nvm use
 npm install
 npm run dev:web
+npm run dev:mobile
 npm run dev:api
 ```
 
@@ -54,32 +60,24 @@ npm run setup:api
 
 ### iPhone 개발 빌드
 
-Mac과 iPhone을 같은 Wi-Fi에 연결한 뒤 웹/API 개발 서버를 LAN에서 접근 가능하게 실행합니다.
+학생 모바일 앱은 `apps/mobile` React Native 앱으로 분리되어 있습니다. iPhone에서 API를 붙여 테스트하려면 Mac과 iPhone을 같은 Wi-Fi에 연결한 뒤 API 개발 서버를 LAN에서 접근 가능하게 실행합니다.
 
 ```bash
 npm run dev:api
-npm --workspace @crc/web run dev -- --host 0.0.0.0
 ```
 
 iPhone Google 로그인은 Google Cloud Console에서 iOS OAuth Client를 하나 더 만든 뒤 사용합니다.
 
 - Application type: `iOS`
 - Bundle ID: `com.devchanpark.campusrewardchain`
-- 생성된 Client ID를 `GOOGLE_IOS_CLIENT_ID`에 입력
-
-`npm run prepare:ios:device`는 이 Client ID를 읽어서 iOS URL scheme을 `Info.plist`에 자동 등록합니다.
-
-iOS 앱이 현재 Mac의 Vite 서버를 바라보도록 동기화합니다.
+- 생성된 Client ID를 `GOOGLE_IOS_CLIENT_ID` 또는 `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`에 입력
 
 ```bash
-npm run prepare:ios:device
+npm run prebuild:mobile:ios
+npm run ios:mobile
 ```
 
-현재 작업 폴더 경로에 공백/특수문자가 있어 Xcode Swift Package 빌드가 깨질 수 있습니다. 위 명령은 공백이 없는 `/Users/farrell/CampusRewardChainIOS` 경로에 Xcode용 프로젝트를 준비합니다.
-
-```bash
-open /Users/farrell/CampusRewardChainIOS/apps/web/ios/App/App.xcodeproj
-```
+로컬 iPhone에서 API가 `127.0.0.1`로 붙지 않으면 `EXPO_PUBLIC_API_BASE_URL=http://Mac의-LAN-IP:8787` 형태로 지정합니다.
 
 ## Authentication Flow
 
@@ -91,13 +89,13 @@ open /Users/farrell/CampusRewardChainIOS/apps/web/ios/App/App.xcodeproj
 
 ## What Is Implemented
 
-- 학생/광고주 공개 로그인 화면
+- 광고주 공개 로그인 화면
+- 학생 React Native 로그인 화면
 - Google 로그인 버튼 렌더링 구조
 - MetaMask nonce/signature 로그인 구조
 - 본인 확인 후 학생/광고주 회원가입 폼
 - 광고주 Overview / Managing / Analytics / Deposit / Settings 화면
-- 학생 모바일 Home / Missions / Rewards / My 화면
-- iOS Capacitor 프로젝트 및 개발 기기 동기화 스크립트
+- 학생 모바일 Home / Missions / Rewards / My 네이티브 화면
 
 ## What Is Next
 

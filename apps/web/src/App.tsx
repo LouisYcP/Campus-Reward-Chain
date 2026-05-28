@@ -6,6 +6,7 @@ import { AuthPanel } from "./features/auth/components/AuthPanel";
 import { createRegisterForm, emptyRegisterForm, type RegisterFormState } from "./features/auth/model/register-form";
 import { FlashModal } from "./features/feedback/FlashModal";
 import { flashMessages, type FlashMessage } from "./features/feedback/messages";
+import { MobileWalletBridge } from "./features/mobile-wallet/MobileWalletBridge";
 import { WorkspaceView } from "./features/workspace/components/WorkspaceView";
 import {
   devLogin,
@@ -23,7 +24,7 @@ import {
   verifyGoogleAccessToken,
   verifyWalletSignature
 } from "./lib/api";
-import { isNativeGoogleAuthRuntime, requestGoogleAccessToken } from "./lib/google";
+import { requestGoogleAccessToken } from "./lib/google";
 import type { PendingRegistration, PublicConfig, PublicUser } from "./lib/types";
 import { connectMetaMask, signWalletMessage } from "./lib/wallet";
 import { shortenWalletAddress } from "./shared/lib/display";
@@ -33,42 +34,22 @@ function getWorkspacePathForRole(role: PublicUser["role"]) {
     return "/advertiser";
   }
 
-  return "/student";
+  return "/";
 }
 
 function normalizePath(pathname: string) {
   return pathname.replace(/\/+$/, "") || "/";
 }
 
-function toRoleRegisterForm(form: RegisterFormState, role: RegisterFormState["role"]): RegisterFormState {
+function toAdvertiserRegisterForm(form: RegisterFormState): RegisterFormState {
   return {
     ...form,
-    role,
-    companyName: role === "student" ? "" : form.companyName
+    role: "advertiser",
+    companyName: form.companyName
   };
 }
 
-function createStudentPreviewUser(): PublicUser {
-  const now = new Date().toISOString();
-
-  return {
-    id: "student-preview",
-    role: "student",
-    status: "active",
-    name: "박예찬",
-    email: "student@example.com",
-    phone: "010-0000-0000",
-    avatarUrl: "",
-    companyName: "",
-    banReason: "",
-    bannedAt: null,
-    walletAddress: "0xb1530000000000000000000000000000001996b5",
-    updatedAt: now,
-    createdAt: now
-  };
-}
-
-function App() {
+function AppShell() {
   const appDisplayName = APP_DISPLAY_NAME;
   const [config, setConfig] = useState<PublicConfig>(fallbackConfig);
   const [loading, setLoading] = useState(true);
@@ -81,22 +62,8 @@ function App() {
   const [flash, setFlash] = useState<FlashMessage | null>(null);
   const devToolsEnabled =
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("dev") === "1";
-  const studentPreviewEnabled =
-    import.meta.env.DEV &&
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("preview") === "student";
-  const previewStudentUser = studentPreviewEnabled ? createStudentPreviewUser() : null;
-
-  const nativeGoogleAuthRuntime = isNativeGoogleAuthRuntime();
-  const normalizedPathname = typeof window !== "undefined" ? normalizePath(window.location.pathname) : "/";
-  const mobileRouteActive = normalizedPathname === "/mobile" || normalizedPathname.startsWith("/mobile/");
-  const mobileAppRuntime = nativeGoogleAuthRuntime || mobileRouteActive;
-  const authSurface = mobileAppRuntime ? "mobile" : "web";
-  const forcedRegistrationRole: RegisterFormState["role"] = mobileAppRuntime ? "student" : "advertiser";
-  const nativeGoogleClientReady = Boolean(config.auth.googleIosClientId || import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID);
-  const googleEnabled = nativeGoogleAuthRuntime
-    ? nativeGoogleClientReady
-    : config.auth.googleEnabled && Boolean(config.auth.googleClientId);
+  const forcedRegistrationRole: RegisterFormState["role"] = "advertiser";
+  const googleEnabled = config.auth.googleEnabled && Boolean(config.auth.googleClientId);
   const showRegistration = Boolean(pendingRegistration);
   const showWalletButton = config.auth.walletEnabled;
   const showDevLogin = import.meta.env.DEV;
@@ -114,24 +81,20 @@ function App() {
     setupIssues.push("SESSION_SECRET 값이 비어 있어 세션을 발급할 수 없습니다.");
   }
 
-  if (!config.setup.googleClientReady && !(nativeGoogleAuthRuntime && nativeGoogleClientReady)) {
+  if (!config.setup.googleClientReady) {
     setupIssues.push("Google Client ID가 연결되지 않아 소셜 로그인이 비활성화됩니다.");
-  }
-
-  if (nativeGoogleAuthRuntime && config.setup.googleClientReady && !nativeGoogleClientReady) {
-    setupIssues.push("iPhone Google 로그인용 iOS Client ID가 필요합니다.");
   }
 
   function resetRegistration() {
     setPendingRegistration(null);
-    setRegisterForm(toRoleRegisterForm(emptyRegisterForm, forcedRegistrationRole));
+    setRegisterForm(toAdvertiserRegisterForm(emptyRegisterForm));
   }
 
   function beginRegistration(next: PendingRegistration) {
     setPendingRegistration(next);
     const nextRegisterForm = createRegisterForm(next.profile);
 
-    setRegisterForm(toRoleRegisterForm(nextRegisterForm, forcedRegistrationRole));
+    setRegisterForm(toAdvertiserRegisterForm(nextRegisterForm));
   }
 
   function updateRegisterField(event: ChangeEvent<HTMLInputElement>) {
@@ -147,7 +110,7 @@ function App() {
     setLoading(true);
 
     try {
-      const [nextConfig, nextUser] = await Promise.all([getPublicConfig(), getCurrentUser({ surface: authSurface })]);
+      const [nextConfig, nextUser] = await Promise.all([getPublicConfig(), getCurrentUser()]);
       setConfig(nextConfig);
       setCurrentUser(nextUser);
     } catch (error) {
@@ -162,11 +125,8 @@ function App() {
     setFlash(null);
 
     try {
-      const accessToken = await requestGoogleAccessToken({
-        webClientId: config.auth.googleClientId,
-        iosClientId: config.auth.googleIosClientId
-      });
-      const result = await verifyGoogleAccessToken(accessToken, { surface: authSurface });
+      const accessToken = await requestGoogleAccessToken(config.auth.googleClientId);
+      const result = await verifyGoogleAccessToken(accessToken);
 
       if (result.registrationRequired) {
         beginRegistration(toPendingRegistration(result));
@@ -191,14 +151,11 @@ function App() {
       const walletAddress = await connectMetaMask();
       const nonce = await requestWalletNonce(walletAddress);
       const signature = await signWalletMessage(walletAddress, nonce.message);
-      const result = await verifyWalletSignature(
-        {
-          walletAddress,
-          nonce: nonce.nonce,
-          signature
-        },
-        { surface: authSurface }
-      );
+      const result = await verifyWalletSignature({
+        walletAddress,
+        nonce: nonce.nonce,
+        signature
+      });
 
       if (result.registrationRequired) {
         beginRegistration(toPendingRegistration(result));
@@ -220,10 +177,7 @@ function App() {
     setFlash(null);
 
     try {
-      const accessToken = await requestGoogleAccessToken({
-        webClientId: config.auth.googleClientId,
-        iosClientId: config.auth.googleIosClientId
-      });
+      const accessToken = await requestGoogleAccessToken(config.auth.googleClientId);
       const result = await resetGoogleTestData(accessToken);
 
       resetRegistration();
@@ -238,15 +192,15 @@ function App() {
     }
   }
 
-  async function handleDevStudentLogin() {
+  async function handleDevAdvertiserLogin() {
     setBusyAction("dev-login");
     setFlash(null);
 
     try {
-      const result = await devLogin("student");
+      const result = await devLogin("advertiser");
       resetRegistration();
       setCurrentUser(result.user);
-      setFlash(flashMessages.devLoginSuccess());
+      setFlash(flashMessages.devLoginSuccess(result.user.role));
     } catch (error) {
       setFlash(flashMessages.devLoginFailed(error instanceof Error ? error.message : "개발용 로그인에 실패했습니다."));
     } finally {
@@ -372,14 +326,11 @@ function App() {
     setFlash(null);
 
     try {
-      const nextRegisterForm = toRoleRegisterForm(registerForm, forcedRegistrationRole);
-      const result = await registerAccount(
-        {
-          ticket: pendingRegistration.ticket,
-          ...nextRegisterForm
-        },
-        { surface: authSurface }
-      );
+      const nextRegisterForm = toAdvertiserRegisterForm(registerForm);
+      const result = await registerAccount({
+        ticket: pendingRegistration.ticket,
+        ...nextRegisterForm
+      });
 
       setCurrentUser(result.user);
       resetRegistration();
@@ -395,12 +346,12 @@ function App() {
     setBusyAction("logout");
 
     try {
-      await logout({ surface: authSurface });
+      await logout();
       setCurrentUser(null);
       resetRegistration();
 
       if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", mobileAppRuntime ? "/mobile" : "/");
+        window.history.replaceState(null, "", "/");
       }
     } catch (error) {
       setFlash(flashMessages.logoutFailed(error instanceof Error ? error.message : "로그아웃에 실패했습니다."));
@@ -410,33 +361,20 @@ function App() {
   }
 
   useEffect(() => {
-    if (!mobileAppRuntime || mobileRouteActive || typeof window === "undefined") {
-      return;
-    }
-
-    window.history.replaceState(null, "", "/mobile");
-  }, [mobileAppRuntime, mobileRouteActive]);
-
-  useEffect(() => {
-    if (studentPreviewEnabled) {
-      setLoading(false);
-      return;
-    }
-
     void hydrateSession();
-  }, [studentPreviewEnabled]);
+  }, []);
 
   useEffect(() => {
-    if (!currentUser || studentPreviewEnabled || typeof window === "undefined") {
+    if (!currentUser || typeof window === "undefined") {
       return;
     }
 
-    const targetPath = mobileAppRuntime ? "/mobile" : getWorkspacePathForRole(currentUser.role);
+    const targetPath = getWorkspacePathForRole(currentUser.role);
 
     if (normalizePath(window.location.pathname) !== targetPath) {
       window.history.replaceState(null, "", targetPath);
     }
-  }, [currentUser, mobileAppRuntime, studentPreviewEnabled]);
+  }, [currentUser]);
 
   useEffect(() => {
     if (!flash) {
@@ -456,46 +394,19 @@ function App() {
     };
   }, [flash]);
 
-  if (currentUser || previewStudentUser) {
-    const renderedUser = previewStudentUser || currentUser;
-
-    if (!renderedUser) {
-      return null;
-    }
-
+  if (currentUser) {
     return (
       <div className="shell">
         <div className="shell-glow shell-glow-top" />
         <div className="shell-glow shell-glow-bottom" />
         <WorkspaceView
-          currentUser={renderedUser}
+          currentUser={currentUser}
           appDisplayName={appDisplayName}
           config={config}
           busyAction={busyAction}
-          surface={mobileAppRuntime || studentPreviewEnabled ? "mobile" : "dashboard"}
-          onWalletLink={() => {
-            if (studentPreviewEnabled) {
-              setFlash({ tone: "info", message: "모바일 미리보기에서는 실제 지갑 연결을 실행하지 않습니다." });
-              return;
-            }
-
-            void handleWalletLink();
-          }}
-          onWalletUnlink={() => {
-            if (studentPreviewEnabled) {
-              return;
-            }
-
-            void handleWalletUnlink();
-          }}
-          onLogout={() => {
-            if (studentPreviewEnabled) {
-              setFlash({ tone: "info", message: "모바일 미리보기는 로그아웃할 세션이 없습니다." });
-              return;
-            }
-
-            void handleLogout();
-          }}
+          onWalletLink={() => void handleWalletLink()}
+          onWalletUnlink={() => void handleWalletUnlink()}
+          onLogout={() => void handleLogout()}
         />
         <FlashModal flash={flash} onClose={() => setFlash(null)} />
       </div>
@@ -530,7 +441,7 @@ function App() {
             isBusy={isBusy}
             forcedRegistrationRole={forcedRegistrationRole}
             onGoogleAuth={() => void handleGoogleAuth()}
-            onDevStudentLogin={() => void handleDevStudentLogin()}
+            onDevStudentLogin={() => void handleDevAdvertiserLogin()}
             onGoogleReset={() => void handleGoogleReset()}
             onWalletAuth={() => void handleWalletAuth()}
             onWalletReset={() => void handleWalletReset()}
@@ -539,11 +450,7 @@ function App() {
             onDevResetWalletAddressChange={setDevResetWalletAddress}
             onRegisterSubmit={handleRegisterSubmit}
             onRegisterFieldChange={updateRegisterField}
-            onRegisterRoleChange={(role) =>
-              setRegisterForm((current) =>
-                toRoleRegisterForm(current, forcedRegistrationRole || role)
-              )
-            }
+            onRegisterRoleChange={() => setRegisterForm((current) => toAdvertiserRegisterForm(current))}
             onBackToSignIn={resetRegistration}
           />
         </section>
@@ -551,6 +458,14 @@ function App() {
       <FlashModal flash={flash} onClose={() => setFlash(null)} />
     </div>
   );
+}
+
+function App() {
+  if (typeof window !== "undefined" && normalizePath(window.location.pathname) === "/mobile-wallet-bridge") {
+    return <MobileWalletBridge />;
+  }
+
+  return <AppShell />;
 }
 
 export default App;

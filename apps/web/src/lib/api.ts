@@ -1,9 +1,15 @@
-import type { AuthResult, PendingRegistration, PublicConfig, PublicUser, RegisterPayload } from "./types";
-
-type AuthSurface = "web" | "mobile";
-type SurfaceOptions = {
-  surface?: AuthSurface;
-};
+import type {
+  AdvertiserCampaignDto,
+  AdvertiserCampaignPayload,
+  AdvertiserDepositData,
+  AdvertiserSubmissionDto,
+  AdvertiserSubmissionReviewPayload,
+  AuthResult,
+  PendingRegistration,
+  PublicConfig,
+  PublicUser,
+  RegisterPayload
+} from "./types";
 
 type ApiEnvelope<T> = {
   success: boolean;
@@ -43,16 +49,12 @@ export function getPublicConfig() {
   return apiRequest<PublicConfig>("/api/config");
 }
 
-function getAuthPath(surface: AuthSurface | undefined, path: string) {
-  return surface === "mobile" ? `/api/mobile/auth${path}` : `/api/auth${path}`;
-}
-
-export async function getCurrentUser(options: SurfaceOptions = {}) {
-  const response = await fetch(getAuthPath(options.surface, "/me"), {
+export async function getCurrentUser() {
+  const response = await fetch("/api/auth/me", {
     credentials: "include"
   });
 
-  if (response.status === 401 || (options.surface === "mobile" && response.status === 403)) {
+  if (response.status === 401 || response.status === 403) {
     return null;
   }
 
@@ -65,8 +67,8 @@ export async function getCurrentUser(options: SurfaceOptions = {}) {
   return payload.data.user;
 }
 
-export function logout(options: SurfaceOptions = {}) {
-  return apiRequest<{ ok: true }>(getAuthPath(options.surface, "/logout"), {
+export function logout() {
+  return apiRequest<{ ok: true }>("/api/auth/logout", {
     method: "POST"
   });
 }
@@ -85,8 +87,8 @@ export function verifyGoogleCredential(credential: string) {
   });
 }
 
-export function verifyGoogleAccessToken(accessToken: string, options: SurfaceOptions = {}) {
-  return apiRequest<AuthResult>(getAuthPath(options.surface, "/google/oauth/verify"), {
+export function verifyGoogleAccessToken(accessToken: string) {
+  return apiRequest<AuthResult>("/api/auth/google/oauth/verify", {
     method: "POST",
     body: { accessToken }
   });
@@ -129,8 +131,8 @@ export function verifyWalletSignature(input: {
   walletAddress: string;
   nonce: string;
   signature: string;
-}, options: SurfaceOptions = {}) {
-  return apiRequest<AuthResult>(getAuthPath(options.surface, "/wallet/verify"), {
+}) {
+  return apiRequest<AuthResult>("/api/auth/wallet/verify", {
     method: "POST",
     body: input
   });
@@ -168,11 +170,57 @@ export function resetWalletTestData(input: {
   });
 }
 
-export function registerAccount(payload: RegisterPayload, options: SurfaceOptions = {}) {
-  return apiRequest<{ user: PublicUser }>(getAuthPath(options.surface, "/register"), {
+export function registerAccount(payload: RegisterPayload) {
+  return apiRequest<{ user: PublicUser }>("/api/auth/register", {
     method: "POST",
     body: payload
   });
+}
+
+export function listAdvertiserCampaigns() {
+  return apiRequest<{ campaigns: AdvertiserCampaignDto[] }>("/api/advertiser/campaigns");
+}
+
+export function createAdvertiserCampaign(payload: AdvertiserCampaignPayload) {
+  return apiRequest<{ campaign: AdvertiserCampaignDto }>("/api/advertiser/campaigns", {
+    method: "POST",
+    body: payload
+  });
+}
+
+export function updateAdvertiserCampaign(campaignId: string, payload: Partial<AdvertiserCampaignPayload>) {
+  return apiRequest<{ campaign: AdvertiserCampaignDto }>(`/api/advertiser/campaigns/${encodeURIComponent(campaignId)}`, {
+    method: "PATCH",
+    body: payload
+  });
+}
+
+export function listAdvertiserSubmissions() {
+  return apiRequest<{ submissions: AdvertiserSubmissionDto[] }>("/api/advertiser/submissions");
+}
+
+export function reviewAdvertiserSubmission(submissionId: string, payload: AdvertiserSubmissionReviewPayload) {
+  return apiRequest<{ submission: AdvertiserSubmissionDto }>(
+    `/api/advertiser/submissions/${encodeURIComponent(submissionId)}`,
+    {
+      method: "PATCH",
+      body: payload
+    }
+  );
+}
+
+export function getAdvertiserDeposits() {
+  return apiRequest<AdvertiserDepositData>("/api/advertiser/deposits");
+}
+
+export function createAdvertiserDeposit(amount: string) {
+  return apiRequest<AdvertiserDepositData & { deposit: AdvertiserDepositData["deposits"][number] | null }>(
+    "/api/advertiser/deposits",
+    {
+      method: "POST",
+      body: { amount }
+    }
+  );
 }
 
 export function toPendingRegistration(result: Extract<AuthResult, { registrationRequired: true }>): PendingRegistration {

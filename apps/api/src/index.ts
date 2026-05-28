@@ -41,6 +41,174 @@ type RegisterBody = {
   phone?: string;
   companyName?: string;
 };
+type ParticipationStatus = "joined" | "submitted" | "approved" | "rejected" | "rewarded";
+type StudentMissionStatus = "available" | "active" | "submitted" | "approved" | "rejected";
+type MissionCategory = "방문" | "SNS" | "설문";
+type StudentMissionRow = {
+  id: string;
+  campaign_id: string;
+  campaign_title: string;
+  advertiser_name: string | null;
+  advertiser_company: string | null;
+  title: string;
+  description: string;
+  condition_text: string | null;
+  verification_guide: string | null;
+  steps_json: string | null;
+  reward_amount: string;
+  submission_type: "image" | "text" | "mixed";
+  max_participants: number;
+  current_participants: number;
+  mission_status: "draft" | "active" | "paused" | "ended";
+  campaign_status: AdvertiserCampaignStatus;
+  start_date: string;
+  end_date: string;
+  participation_id: string | null;
+  participation_status: ParticipationStatus | null;
+  proof_text: string | null;
+  proof_url: string | null;
+  review_note: string | null;
+  joined_at: string | null;
+  submitted_at: string | null;
+  approved_at: string | null;
+  rewarded_at: string | null;
+  rejected_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type RewardRow = {
+  id: string;
+  title: string;
+  brand: string | null;
+  reward_amount: string;
+  participation_status: ParticipationStatus;
+  updated_at: string;
+};
+type WithdrawalRow = {
+  id: string;
+  student_user_id: string;
+  wallet_address: string;
+  amount: string;
+  status: "processing" | "sent" | "failed";
+  tx_hash: string | null;
+  explorer_url: string | null;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type BalanceRow = {
+  deposited_amount?: string;
+  available_amount?: string;
+  locked_amount?: string;
+  reward_amount: string;
+  withdrawable_amount: string;
+};
+type ChainTransactionRow = {
+  id: string;
+  type: "deposit" | "reward" | "withdraw";
+  direction: "in" | "out";
+  asset_symbol: string;
+  amount: string;
+  status: "pending" | "confirmed" | "failed";
+  tx_hash: string | null;
+  network: string;
+  explorer_url: string | null;
+  block_number: number | null;
+  related_entity_type: string | null;
+  related_entity_id: string | null;
+  note: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+  confirmed_at: string | null;
+};
+type AdvertiserCampaignStatus = "draft" | "active" | "paused" | "ended";
+type AdvertiserMissionSubmissionType = "image" | "text" | "mixed";
+type AdvertiserCampaignRow = {
+  id: string;
+  title: string;
+  description: string;
+  start_date: string;
+  end_date: string;
+  budget_amount: string;
+  reserved_amount: string;
+  spent_amount: string;
+  status: AdvertiserCampaignStatus;
+  created_at: string;
+  updated_at: string;
+  submissions: number | string | null;
+  participation_count: number | string | null;
+  approved_count: number | string | null;
+  mission_id: string | null;
+  mission_title: string | null;
+  mission_description: string | null;
+  mission_condition_text: string | null;
+  mission_verification_guide: string | null;
+  mission_steps_json: string | null;
+  mission_reward_amount: string | null;
+  mission_submission_type: AdvertiserMissionSubmissionType | null;
+  mission_max_participants: number | string | null;
+};
+type AdvertiserSubmissionRow = {
+  id: string;
+  status: ParticipationStatus;
+  proof_text: string | null;
+  proof_url: string | null;
+  review_note: string | null;
+  rejection_reason: string | null;
+  joined_at: string;
+  submitted_at: string | null;
+  approved_at: string | null;
+  rejected_at: string | null;
+  updated_at: string;
+  mission_id: string;
+  mission_title: string;
+  mission_reward_amount: string;
+  mission_submission_type: AdvertiserMissionSubmissionType;
+  campaign_id: string;
+  campaign_title: string;
+  advertiser_user_id: string;
+  student_user_id: string;
+  student_name: string;
+  student_email: string;
+  student_phone: string;
+};
+type AdvertiserCampaignMissionInput = {
+  title?: string;
+  description?: string;
+  conditionText?: string;
+  verificationGuide?: string;
+  steps?: string[] | string;
+  reward?: string | number;
+  submissionType?: string;
+  maxParticipants?: number | string;
+};
+type AdvertiserCampaignInput = {
+  title?: string;
+  description?: string;
+  status?: string;
+  budget?: string;
+  spent?: string;
+  submissions?: number | string;
+  startDate?: string;
+  endDate?: string;
+  mission?: AdvertiserCampaignMissionInput;
+};
+type AdvertiserSubmissionReviewInput = {
+  status?: string;
+  reviewNote?: string;
+};
+type WithdrawalSettlementInput = {
+  status?: string;
+  txHash?: string;
+  explorerUrl?: string;
+  note?: string;
+  errorMessage?: string;
+};
+type AdvertiserDepositInput = {
+  amount?: string | number;
+  txHash?: string;
+};
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -195,6 +363,16 @@ async function requireSessionUser(c: AppContext) {
   return user;
 }
 
+async function requireRoleSessionUser(c: AppContext, role: UserRole) {
+  const user = await requireSessionUser(c);
+
+  if (user.role !== role) {
+    throw new Error(getRoleAccessMessage(role));
+  }
+
+  return user;
+}
+
 async function issueRegistrationTicket(env: Env, payload: Omit<RegistrationPayload, "type" | "exp">) {
   return signToken(requireSessionSecret(env), {
     ...payload,
@@ -211,6 +389,1369 @@ function getRoleAccessMessage(role: UserRole) {
 
 function getGoogleIdentitySubject(role: UserRole, googleSub: string) {
   return `${role}:${googleSub}`;
+}
+
+function parseAmount(value: string | number | null | undefined) {
+  const amount = Number(value || 0);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function formatAmount(value: number) {
+  if (!Number.isFinite(value)) {
+    return "0";
+  }
+
+  return Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+function parseCurrencyInput(value: string | number | null | undefined) {
+  const rawValue = String(value ?? "").replace(/,/g, "");
+  const amount = Number(rawValue.replace(/[^\d.]/g, ""));
+
+  return formatAmount(Number.isFinite(amount) ? amount : 0);
+}
+
+function formatUsdcDisplay(value: string | number | null | undefined) {
+  const amount = parseAmount(value);
+  const formatted = Number.isInteger(amount)
+    ? amount.toLocaleString("en-US")
+    : amount.toLocaleString("en-US", { maximumFractionDigits: 6 });
+
+  return `${formatted} USDC`;
+}
+
+function addAmount(left: string | number | null | undefined, right: string | number | null | undefined) {
+  return formatAmount(parseAmount(left) + parseAmount(right));
+}
+
+function subtractAmount(left: string | number | null | undefined, right: string | number | null | undefined) {
+  return formatAmount(Math.max(0, parseAmount(left) - parseAmount(right)));
+}
+
+function getCampaignReservedBudget(
+  budget: string | number | null | undefined,
+  spent: string | number | null | undefined,
+  status: AdvertiserCampaignStatus
+) {
+  if (status === "paused" || status === "ended") {
+    return "0";
+  }
+
+  return subtractAmount(budget, spent);
+}
+
+function assertCampaignBudgetIsValid(budget: string | number | null | undefined, spent: string | number | null | undefined) {
+  if (parseAmount(budget) < parseAmount(spent)) {
+    throw new Error("광고 예산은 이미 집행된 금액보다 작을 수 없습니다.");
+  }
+}
+
+async function assertAdvertiserBudgetAvailable(db: D1Database, advertiserUserId: string, reserveDelta: number) {
+  if (reserveDelta <= 0) {
+    return;
+  }
+
+  const balance = await db
+    .prepare(
+      `
+        SELECT available_amount, locked_amount, reward_amount, withdrawable_amount
+        FROM balances
+        WHERE user_id = ?
+        LIMIT 1
+      `
+    )
+    .bind(advertiserUserId)
+    .first<BalanceRow>();
+  const available = parseAmount(balance?.available_amount);
+
+  if (available < reserveDelta) {
+    throw new Error(
+      `예치금이 부족합니다. 필요 ${formatUsdcDisplay(reserveDelta)}, 사용 가능 ${formatUsdcDisplay(available)}.`
+    );
+  }
+}
+
+function getAdvertiserBudgetBalanceStatement(
+  db: D1Database,
+  advertiserUserId: string,
+  reserveDelta: number,
+  updatedAt: string
+) {
+  if (reserveDelta > 0) {
+    return db
+      .prepare(
+        `
+          UPDATE balances
+          SET available_amount = CAST(available_amount AS REAL) - ?,
+              locked_amount = CAST(locked_amount AS REAL) + ?,
+              updated_at = ?
+          WHERE user_id = ?
+        `
+      )
+      .bind(formatAmount(reserveDelta), formatAmount(reserveDelta), updatedAt, advertiserUserId);
+  }
+
+  if (reserveDelta < 0) {
+    const releaseAmount = Math.abs(reserveDelta);
+
+    return db
+      .prepare(
+        `
+          UPDATE balances
+          SET available_amount = CAST(available_amount AS REAL) + ?,
+              locked_amount = MAX(CAST(locked_amount AS REAL) - ?, 0),
+              updated_at = ?
+          WHERE user_id = ?
+        `
+      )
+      .bind(formatAmount(releaseAmount), formatAmount(releaseAmount), updatedAt, advertiserUserId);
+  }
+
+  return null;
+}
+
+function createLocalTxHash() {
+  return `0x${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
+}
+
+function parseIntegerInput(value: string | number | null | undefined) {
+  const parsed = Number.parseInt(String(value ?? "0").replace(/[^\d]/g, ""), 10);
+
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeCampaignStatus(value: string | null | undefined): AdvertiserCampaignStatus {
+  if (value === "active" || value === "draft" || value === "paused" || value === "ended") {
+    return value;
+  }
+
+  return "draft";
+}
+
+function normalizeMissionSubmissionType(value: string | null | undefined): AdvertiserMissionSubmissionType {
+  if (value === "image" || value === "text" || value === "mixed") {
+    return value;
+  }
+
+  return "mixed";
+}
+
+function normalizeMissionStepsInput(value: string[] | string | null | undefined, fallback: string[]) {
+  const rawSteps = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value
+          .split(/\r?\n/)
+          .flatMap((line) => line.split("|"))
+      : fallback;
+  const steps = rawSteps.map((step) => String(step || "").trim()).filter(Boolean);
+
+  return steps.length ? steps.slice(0, 6) : fallback;
+}
+
+function parseMissionStepsJson(value: string | null | undefined, fallback: string[]) {
+  if (!value) {
+    return fallback;
+  }
+
+  try {
+    const parsed = JSON.parse(value) as unknown;
+
+    if (Array.isArray(parsed)) {
+      return normalizeMissionStepsInput(parsed.map((step) => String(step)), fallback);
+    }
+  } catch {
+    return normalizeMissionStepsInput(value, fallback);
+  }
+
+  return fallback;
+}
+
+function parsePositiveIntegerInput(value: string | number | null | undefined, fallback: number) {
+  const parsed = parseIntegerInput(value);
+
+  return parsed > 0 ? parsed : fallback;
+}
+
+function getDefaultCampaignDates() {
+  const now = new Date();
+  const end = new Date(now);
+
+  end.setDate(end.getDate() + 30);
+
+  return {
+    startDate: now.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10)
+  };
+}
+
+function toAdvertiserCampaign(row: AdvertiserCampaignRow) {
+  const submissions = Number(row.submissions || 0);
+  const participationCount = Number(row.participation_count || 0);
+  const approvedCount = Number(row.approved_count || 0);
+  const approvalRate =
+    participationCount > 0
+      ? `${Math.round((approvedCount / participationCount) * 100)}%`
+      : submissions > 0
+        ? "0%"
+        : "-";
+
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    status: normalizeCampaignStatus(row.status),
+    budget: formatUsdcDisplay(row.budget_amount),
+    reserved: formatUsdcDisplay(row.reserved_amount),
+    remainingBudget: formatUsdcDisplay(subtractAmount(row.budget_amount, row.spent_amount)),
+    spent: formatUsdcDisplay(row.spent_amount),
+    submissions,
+    approvalRate,
+    mission: {
+      title: row.mission_title || row.title,
+      description: row.mission_description || row.description,
+      conditionText: row.mission_condition_text || row.mission_description || row.description,
+      verificationGuide: row.mission_verification_guide || getMissionProof(normalizeMissionSubmissionType(row.mission_submission_type)),
+      steps: parseMissionStepsJson(
+        row.mission_steps_json,
+        getMissionSteps({
+          title: row.mission_title || row.title,
+          submission_type: normalizeMissionSubmissionType(row.mission_submission_type)
+        })
+      ),
+      reward: formatUsdcDisplay(row.mission_reward_amount || "0"),
+      submissionType: normalizeMissionSubmissionType(row.mission_submission_type),
+      maxParticipants: Number(row.mission_max_participants || 500)
+    },
+    startDate: row.start_date,
+    endDate: row.end_date,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
+function toAdvertiserSubmission(row: AdvertiserSubmissionRow) {
+  return {
+    id: row.id,
+    status: row.status,
+    proofText: row.proof_text || "",
+    proofUrl: row.proof_url || "",
+    reviewNote: row.review_note || "",
+    rejectionReason: row.rejection_reason || "",
+    joinedAt: row.joined_at,
+    submittedAt: row.submitted_at,
+    approvedAt: row.approved_at,
+    rejectedAt: row.rejected_at,
+    updatedAt: row.updated_at,
+    mission: {
+      id: row.mission_id,
+      title: row.mission_title,
+      reward: formatUsdcDisplay(row.mission_reward_amount),
+      submissionType: normalizeMissionSubmissionType(row.mission_submission_type)
+    },
+    campaign: {
+      id: row.campaign_id,
+      title: row.campaign_title
+    },
+    student: {
+      id: row.student_user_id,
+      name: row.student_name,
+      email: row.student_email,
+      phone: row.student_phone
+    }
+  };
+}
+
+function getAdvertiserMissionInput(
+  body: AdvertiserCampaignInput,
+  fallback: {
+    campaignTitle: string;
+    campaignDescription: string;
+    missionTitle?: string | null;
+    missionDescription?: string | null;
+    missionConditionText?: string | null;
+    missionVerificationGuide?: string | null;
+    missionStepsJson?: string | null;
+    missionReward?: string | null;
+    missionSubmissionType?: string | null;
+    missionMaxParticipants?: string | number | null;
+  }
+) {
+  const missionBody = body.mission || {};
+  const title = String(missionBody.title ?? fallback.missionTitle ?? fallback.campaignTitle).trim();
+  const description = String(missionBody.description ?? fallback.missionDescription ?? fallback.campaignDescription).trim();
+  const submissionType = normalizeMissionSubmissionType(String(missionBody.submissionType ?? fallback.missionSubmissionType ?? "mixed"));
+  const defaultSteps = getMissionSteps({ title: title || fallback.campaignTitle, submission_type: submissionType });
+  const fallbackSteps = parseMissionStepsJson(fallback.missionStepsJson, defaultSteps);
+  const steps = normalizeMissionStepsInput(missionBody.steps, fallbackSteps);
+
+  return {
+    title: title || fallback.campaignTitle,
+    description: description || fallback.campaignDescription || `${fallback.campaignTitle} 참여 조건을 확인하고 인증을 제출해 주세요.`,
+    reward: parseCurrencyInput(missionBody.reward ?? fallback.missionReward ?? "0"),
+    conditionText:
+      String(missionBody.conditionText ?? fallback.missionConditionText ?? description).trim() ||
+      description ||
+      fallback.campaignDescription,
+    verificationGuide:
+      String(missionBody.verificationGuide ?? fallback.missionVerificationGuide ?? getMissionProof(submissionType)).trim() ||
+      getMissionProof(submissionType),
+    steps,
+    submissionType,
+    maxParticipants: parsePositiveIntegerInput(missionBody.maxParticipants ?? fallback.missionMaxParticipants ?? 500, 500)
+  };
+}
+
+function getMissionCategory(row: Pick<StudentMissionRow, "title" | "campaign_title" | "submission_type">): MissionCategory {
+  const text = `${row.title} ${row.campaign_title}`.toLowerCase();
+
+  if (text.includes("sns") || row.submission_type === "mixed") {
+    return "SNS";
+  }
+
+  if (text.includes("설문") || row.submission_type === "text") {
+    return "설문";
+  }
+
+  return "방문";
+}
+
+function getMissionLocation(row: Pick<StudentMissionRow, "title" | "campaign_title" | "submission_type">) {
+  const text = `${row.title} ${row.campaign_title}`;
+
+  if (row.submission_type === "mixed" || text.includes("SNS") || text.includes("온라인")) {
+    return "온라인 참여";
+  }
+
+  if (text.includes("푸드")) {
+    return "학생회관";
+  }
+
+  if (text.includes("팝업")) {
+    return "도서관 앞 부스";
+  }
+
+  return "광운대 정문 4분";
+}
+
+function getMissionDuration(submissionType: StudentMissionRow["submission_type"]) {
+  if (submissionType === "text") {
+    return "5분";
+  }
+
+  if (submissionType === "mixed") {
+    return "8분";
+  }
+
+  return "12분";
+}
+
+function getMissionProof(submissionType: StudentMissionRow["submission_type"]) {
+  if (submissionType === "text") {
+    return "설문 완료 화면";
+  }
+
+  if (submissionType === "mixed") {
+    return "게시물 링크";
+  }
+
+  return "영수증 또는 매장 사진";
+}
+
+function getMissionSteps(row: Pick<StudentMissionRow, "submission_type" | "title">) {
+  if (row.submission_type === "text") {
+    return ["프로모션 확인", "설문 응답", "완료 화면 제출"];
+  }
+
+  if (row.submission_type === "mixed") {
+    return ["콘텐츠 확인", "SNS 리뷰 작성", "게시물 링크 제출"];
+  }
+
+  if (row.title.includes("팝업")) {
+    return ["부스 방문", "QR 체크인", "짧은 후기 작성"];
+  }
+
+  return ["매장 방문", "지정 메뉴 주문", "사진 또는 영수증 제출"];
+}
+
+function getTodayDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isMissionOpen(row: Pick<StudentMissionRow, "mission_status" | "campaign_status" | "start_date" | "end_date" | "current_participants" | "max_participants">) {
+  const today = getTodayDate();
+  const startsOn = row.start_date || today;
+  const endsOn = row.end_date || today;
+  const maxParticipants = Number(row.max_participants || 0);
+  const currentParticipants = Number(row.current_participants || 0);
+
+  return (
+    row.mission_status === "active" &&
+    row.campaign_status === "active" &&
+    startsOn <= today &&
+    today <= endsOn &&
+    maxParticipants > 0 &&
+    currentParticipants < maxParticipants
+  );
+}
+
+function getMissionUnavailableMessage(row: StudentMissionRow) {
+  const today = getTodayDate();
+
+  if (row.campaign_status !== "active" || row.mission_status !== "active") {
+    return "현재 참여할 수 없는 미션입니다.";
+  }
+
+  if (row.start_date && row.start_date > today) {
+    return "아직 시작되지 않은 미션입니다.";
+  }
+
+  if (row.end_date && row.end_date < today) {
+    return "참여 기간이 종료된 미션입니다.";
+  }
+
+  if (Number(row.current_participants || 0) >= Number(row.max_participants || 0)) {
+    return "참여 정원이 마감된 미션입니다.";
+  }
+
+  return "현재 참여할 수 없는 미션입니다.";
+}
+
+function getStudentMissionStatus(status: ParticipationStatus | null): StudentMissionStatus {
+  if (!status) {
+    return "available";
+  }
+
+  if (status === "joined") {
+    return "active";
+  }
+
+  if (status === "submitted") {
+    return "submitted";
+  }
+
+  if (status === "approved" || status === "rewarded") {
+    return "approved";
+  }
+
+  return "rejected";
+}
+
+function toStudentMission(row: StudentMissionRow) {
+  const defaultSteps = getMissionSteps(row);
+
+  return {
+    id: row.id,
+    campaignId: row.campaign_id,
+    category: getMissionCategory(row),
+    title: row.title,
+    brand: row.advertiser_company || row.advertiser_name || row.campaign_title,
+    location: getMissionLocation(row),
+    reward: parseAmount(row.reward_amount),
+    deadline: row.end_date,
+    duration: getMissionDuration(row.submission_type),
+    capacity: Number(row.max_participants || 0),
+    participants: Number(row.current_participants || 0),
+    proof: row.verification_guide || getMissionProof(row.submission_type),
+    description: row.condition_text || row.description,
+    status: getStudentMissionStatus(row.participation_status),
+    steps: parseMissionStepsJson(row.steps_json, defaultSteps),
+    participation: row.participation_id
+      ? {
+          id: row.participation_id,
+          status: row.participation_status,
+          proofText: row.proof_text || "",
+          proofUrl: row.proof_url || "",
+          reviewNote: row.review_note || "",
+          joinedAt: row.joined_at,
+          submittedAt: row.submitted_at,
+          approvedAt: row.approved_at,
+          rewardedAt: row.rewarded_at,
+          rejectedAt: row.rejected_at
+        }
+      : null,
+    updatedAt: row.updated_at,
+    createdAt: row.created_at
+  };
+}
+
+async function getStudentMissionRows(db: D1Database, studentUserId: string) {
+  const result = await db
+    .prepare(
+      `
+        SELECT
+          missions.id,
+          missions.campaign_id,
+          campaigns.title AS campaign_title,
+          users.name AS advertiser_name,
+          users.company_name AS advertiser_company,
+          missions.title,
+          missions.description,
+          missions.condition_text,
+          missions.verification_guide,
+          missions.steps_json,
+          missions.reward_amount,
+          missions.submission_type,
+          missions.max_participants,
+          missions.current_participants,
+          missions.status AS mission_status,
+          campaigns.status AS campaign_status,
+          campaigns.start_date,
+          campaigns.end_date,
+          participations.id AS participation_id,
+          participations.status AS participation_status,
+          participations.proof_text,
+          participations.proof_url,
+          participations.review_note,
+          participations.joined_at,
+          participations.submitted_at,
+          participations.approved_at,
+          participations.rewarded_at,
+          participations.rejected_at,
+          missions.created_at,
+          missions.updated_at
+        FROM missions
+        JOIN campaigns ON campaigns.id = missions.campaign_id
+        JOIN users ON users.id = missions.advertiser_user_id
+        LEFT JOIN participations
+          ON participations.mission_id = missions.id
+          AND participations.student_user_id = ?
+        ORDER BY
+          CASE WHEN participations.id IS NULL THEN 0 ELSE 1 END,
+          missions.created_at DESC
+      `
+    )
+    .bind(studentUserId)
+    .all<StudentMissionRow>();
+
+  return (result.results || []).filter((row) => Boolean(row.participation_id) || isMissionOpen(row));
+}
+
+async function getStudentMissionRow(db: D1Database, studentUserId: string, missionId: string) {
+  const row = await db
+    .prepare(
+      `
+        SELECT
+          missions.id,
+          missions.campaign_id,
+          campaigns.title AS campaign_title,
+          users.name AS advertiser_name,
+          users.company_name AS advertiser_company,
+          missions.title,
+          missions.description,
+          missions.condition_text,
+          missions.verification_guide,
+          missions.steps_json,
+          missions.reward_amount,
+          missions.submission_type,
+          missions.max_participants,
+          missions.current_participants,
+          missions.status AS mission_status,
+          campaigns.status AS campaign_status,
+          campaigns.start_date,
+          campaigns.end_date,
+          participations.id AS participation_id,
+          participations.status AS participation_status,
+          participations.proof_text,
+          participations.proof_url,
+          participations.review_note,
+          participations.joined_at,
+          participations.submitted_at,
+          participations.approved_at,
+          participations.rewarded_at,
+          participations.rejected_at,
+          missions.created_at,
+          missions.updated_at
+        FROM missions
+        JOIN campaigns ON campaigns.id = missions.campaign_id
+        JOIN users ON users.id = missions.advertiser_user_id
+        LEFT JOIN participations
+          ON participations.mission_id = missions.id
+          AND participations.student_user_id = ?
+        WHERE missions.id = ?
+        LIMIT 1
+      `
+    )
+    .bind(studentUserId, missionId)
+    .first<StudentMissionRow>();
+
+  return row || null;
+}
+
+function toMobileTransaction(row: ChainTransactionRow) {
+  return {
+    id: row.id,
+    type: row.type,
+    direction: row.direction,
+    assetSymbol: row.asset_symbol,
+    amount: parseAmount(row.amount),
+    status: row.status,
+    txHash: row.tx_hash || "",
+    network: row.network,
+    explorerUrl: row.explorer_url || "",
+    blockNumber: row.block_number,
+    relatedEntityType: row.related_entity_type || "",
+    relatedEntityId: row.related_entity_id || "",
+    note: row.note || "",
+    errorMessage: row.error_message || "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    confirmedAt: row.confirmed_at
+  };
+}
+
+async function getMobileTransactions(db: D1Database, userId: string, limit = 20) {
+  const normalizedLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+  const result = await db
+    .prepare(
+      `
+        SELECT *
+        FROM chain_transactions
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+      `
+    )
+    .bind(userId, normalizedLimit)
+    .all<ChainTransactionRow>();
+
+  return (result.results || []).map(toMobileTransaction);
+}
+
+function getEscrowPreviewAddress(env: Env) {
+  return `Escrow-${env.CHAIN_NAME || "sepolia"}-Preview`;
+}
+
+function toAdvertiserDeposit(row: ChainTransactionRow, walletAddress: string) {
+  return {
+    id: row.id,
+    amount: formatUsdcDisplay(row.amount),
+    rawAmount: parseAmount(row.amount),
+    status: row.status,
+    walletAddress,
+    txHash: row.tx_hash || "",
+    explorerUrl: row.explorer_url || "",
+    note: row.note || "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    confirmedAt: row.confirmed_at
+  };
+}
+
+function toAdvertiserDepositSummary(balance: BalanceRow | null | undefined) {
+  const deposited = parseAmount(balance?.deposited_amount);
+  const available = parseAmount(balance?.available_amount);
+  const locked = parseAmount(balance?.locked_amount);
+
+  return {
+    deposited,
+    available,
+    locked,
+    depositedDisplay: formatUsdcDisplay(deposited),
+    availableDisplay: formatUsdcDisplay(available),
+    lockedDisplay: formatUsdcDisplay(locked)
+  };
+}
+
+async function getAdvertiserDepositData(db: D1Database, user: UserRow, env: Env) {
+  const balance = await db
+    .prepare(
+      `
+        SELECT
+          deposited_amount,
+          available_amount,
+          locked_amount,
+          reward_amount,
+          withdrawable_amount
+        FROM balances
+        WHERE user_id = ?
+        LIMIT 1
+      `
+    )
+    .bind(user.id)
+    .first<BalanceRow>();
+  const depositsResult = await db
+    .prepare(
+      `
+        SELECT *
+        FROM chain_transactions
+        WHERE user_id = ?
+          AND type = 'deposit'
+        ORDER BY created_at DESC
+        LIMIT 30
+      `
+    )
+    .bind(user.id)
+    .all<ChainTransactionRow>();
+
+  return {
+    summary: toAdvertiserDepositSummary(balance),
+    walletAddress: user.linked_wallet_address || "",
+    escrowAddress: getEscrowPreviewAddress(env),
+    deposits: (depositsResult.results || []).map((deposit) => toAdvertiserDeposit(deposit, user.linked_wallet_address || ""))
+  };
+}
+
+async function getAdvertiserCampaignRows(db: D1Database, advertiserUserId: string) {
+  const result = await db
+    .prepare(
+      `
+        SELECT
+          campaigns.*,
+          (
+            SELECT missions.id
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_id,
+          (
+            SELECT missions.title
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_title,
+          (
+            SELECT missions.description
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_description,
+          (
+            SELECT missions.condition_text
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_condition_text,
+          (
+            SELECT missions.verification_guide
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_verification_guide,
+          (
+            SELECT missions.steps_json
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_steps_json,
+          (
+            SELECT missions.reward_amount
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_reward_amount,
+          (
+            SELECT missions.submission_type
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_submission_type,
+          (
+            SELECT missions.max_participants
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_max_participants,
+          COALESCE((
+            SELECT SUM(missions.current_participants)
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+          ), 0) AS submissions,
+          (
+            SELECT COUNT(*)
+            FROM participations
+            JOIN missions ON missions.id = participations.mission_id
+            WHERE missions.campaign_id = campaigns.id
+          ) AS participation_count,
+          (
+            SELECT COUNT(*)
+            FROM participations
+            JOIN missions ON missions.id = participations.mission_id
+            WHERE missions.campaign_id = campaigns.id
+              AND participations.status IN ('approved', 'rewarded')
+          ) AS approved_count
+        FROM campaigns
+        WHERE campaigns.advertiser_user_id = ?
+        ORDER BY campaigns.created_at DESC
+      `
+    )
+    .bind(advertiserUserId)
+    .all<AdvertiserCampaignRow>();
+
+  return result.results || [];
+}
+
+async function getAdvertiserCampaignRow(db: D1Database, advertiserUserId: string, campaignId: string) {
+  const rows = await db
+    .prepare(
+      `
+        SELECT
+          campaigns.*,
+          (
+            SELECT missions.id
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_id,
+          (
+            SELECT missions.title
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_title,
+          (
+            SELECT missions.description
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_description,
+          (
+            SELECT missions.condition_text
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_condition_text,
+          (
+            SELECT missions.verification_guide
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_verification_guide,
+          (
+            SELECT missions.steps_json
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_steps_json,
+          (
+            SELECT missions.reward_amount
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_reward_amount,
+          (
+            SELECT missions.submission_type
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_submission_type,
+          (
+            SELECT missions.max_participants
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+            ORDER BY missions.created_at ASC
+            LIMIT 1
+          ) AS mission_max_participants,
+          COALESCE((
+            SELECT SUM(missions.current_participants)
+            FROM missions
+            WHERE missions.campaign_id = campaigns.id
+          ), 0) AS submissions,
+          (
+            SELECT COUNT(*)
+            FROM participations
+            JOIN missions ON missions.id = participations.mission_id
+            WHERE missions.campaign_id = campaigns.id
+          ) AS participation_count,
+          (
+            SELECT COUNT(*)
+            FROM participations
+            JOIN missions ON missions.id = participations.mission_id
+            WHERE missions.campaign_id = campaigns.id
+              AND participations.status IN ('approved', 'rewarded')
+          ) AS approved_count
+        FROM campaigns
+        WHERE campaigns.advertiser_user_id = ?
+          AND campaigns.id = ?
+        LIMIT 1
+      `
+    )
+    .bind(advertiserUserId, campaignId)
+    .all<AdvertiserCampaignRow>();
+
+  return rows.results?.[0] || null;
+}
+
+async function getAdvertiserSubmissionRows(db: D1Database, advertiserUserId: string) {
+  const result = await db
+    .prepare(
+      `
+        SELECT
+          participations.id,
+          participations.status,
+          participations.proof_text,
+          participations.proof_url,
+          participations.review_note,
+          participations.rejection_reason,
+          participations.joined_at,
+          participations.submitted_at,
+          participations.approved_at,
+          participations.rejected_at,
+          participations.updated_at,
+          missions.id AS mission_id,
+          missions.title AS mission_title,
+          missions.reward_amount AS mission_reward_amount,
+          missions.submission_type AS mission_submission_type,
+          campaigns.id AS campaign_id,
+          campaigns.title AS campaign_title,
+          campaigns.advertiser_user_id,
+          users.id AS student_user_id,
+          users.name AS student_name,
+          users.email AS student_email,
+          users.phone AS student_phone
+        FROM participations
+        JOIN missions ON missions.id = participations.mission_id
+        JOIN campaigns ON campaigns.id = missions.campaign_id
+        JOIN users ON users.id = participations.student_user_id
+        WHERE campaigns.advertiser_user_id = ?
+          AND participations.status != 'joined'
+        ORDER BY
+          CASE participations.status
+            WHEN 'submitted' THEN 0
+            WHEN 'rejected' THEN 1
+            WHEN 'approved' THEN 2
+            WHEN 'rewarded' THEN 3
+            ELSE 4
+          END,
+          COALESCE(participations.submitted_at, participations.updated_at) DESC
+      `
+    )
+    .bind(advertiserUserId)
+    .all<AdvertiserSubmissionRow>();
+
+  return result.results || [];
+}
+
+async function getAdvertiserSubmissionRow(db: D1Database, advertiserUserId: string, participationId: string) {
+  const row = await db
+    .prepare(
+      `
+        SELECT
+          participations.id,
+          participations.status,
+          participations.proof_text,
+          participations.proof_url,
+          participations.review_note,
+          participations.rejection_reason,
+          participations.joined_at,
+          participations.submitted_at,
+          participations.approved_at,
+          participations.rejected_at,
+          participations.updated_at,
+          missions.id AS mission_id,
+          missions.title AS mission_title,
+          missions.reward_amount AS mission_reward_amount,
+          missions.submission_type AS mission_submission_type,
+          campaigns.id AS campaign_id,
+          campaigns.title AS campaign_title,
+          campaigns.advertiser_user_id,
+          users.id AS student_user_id,
+          users.name AS student_name,
+          users.email AS student_email,
+          users.phone AS student_phone
+        FROM participations
+        JOIN missions ON missions.id = participations.mission_id
+        JOIN campaigns ON campaigns.id = missions.campaign_id
+        JOIN users ON users.id = participations.student_user_id
+        WHERE campaigns.advertiser_user_id = ?
+          AND participations.id = ?
+        LIMIT 1
+      `
+    )
+    .bind(advertiserUserId, participationId)
+    .first<AdvertiserSubmissionRow>();
+
+  return row || null;
+}
+
+async function settleSubmissionReward(db: D1Database, submission: AdvertiserSubmissionRow, now: string, reviewNote: string) {
+  const existingRewardTransaction = await db
+    .prepare(
+      `
+        SELECT id
+        FROM chain_transactions
+        WHERE type = 'reward'
+          AND related_entity_type = 'participation'
+          AND related_entity_id = ?
+        LIMIT 1
+      `
+    )
+    .bind(submission.id)
+    .first<{ id: string }>();
+  const rewardAmount = formatAmount(parseAmount(submission.mission_reward_amount));
+  const transactionId = existingRewardTransaction?.id || crypto.randomUUID();
+  const participationStatus = "rewarded";
+
+  if (existingRewardTransaction) {
+    await db
+      .prepare(
+        `
+          UPDATE participations
+          SET status = ?,
+              review_note = ?,
+              rejection_reason = '',
+              approved_at = COALESCE(approved_at, ?),
+              rewarded_at = COALESCE(rewarded_at, ?),
+              rejected_at = NULL,
+              updated_at = ?
+          WHERE id = ?
+        `
+      )
+      .bind(participationStatus, reviewNote, now, now, now, submission.id)
+      .run();
+
+    return {
+      amount: rewardAmount,
+      transactionId,
+      credited: false
+    };
+  }
+
+  const campaignBudget = await db
+    .prepare(
+      `
+        SELECT advertiser_user_id, reserved_amount, spent_amount
+        FROM campaigns
+        WHERE id = ?
+        LIMIT 1
+      `
+    )
+    .bind(submission.campaign_id)
+    .first<{ advertiser_user_id: string; reserved_amount: string; spent_amount: string }>();
+
+  if (!campaignBudget) {
+    throw new Error("광고 예산 정보를 찾을 수 없습니다.");
+  }
+
+  if (parseAmount(campaignBudget.reserved_amount) < parseAmount(rewardAmount)) {
+    throw new Error(
+      `예약 예산이 부족합니다. 필요 ${formatUsdcDisplay(rewardAmount)}, 예약 ${formatUsdcDisplay(campaignBudget.reserved_amount)}.`
+    );
+  }
+
+  const nextSpentAmount = addAmount(campaignBudget.spent_amount, rewardAmount);
+  const nextReservedAmount = subtractAmount(campaignBudget.reserved_amount, rewardAmount);
+
+  await db.batch([
+    db
+      .prepare(
+        `
+          UPDATE participations
+          SET status = ?,
+              review_note = ?,
+              rejection_reason = '',
+              approved_at = ?,
+              rewarded_at = ?,
+              rejected_at = NULL,
+              updated_at = ?
+          WHERE id = ?
+        `
+      )
+      .bind(participationStatus, reviewNote, now, now, now, submission.id),
+    db
+      .prepare(
+        `
+          INSERT INTO balances (
+            user_id, deposited_amount, available_amount, locked_amount,
+            reward_amount, withdrawable_amount, updated_at
+          ) VALUES (?, '0', '0', '0', ?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            reward_amount = CAST(balances.reward_amount AS REAL) + CAST(excluded.reward_amount AS REAL),
+            withdrawable_amount = CAST(balances.withdrawable_amount AS REAL) + CAST(excluded.withdrawable_amount AS REAL),
+            updated_at = excluded.updated_at
+        `
+      )
+      .bind(
+        submission.student_user_id,
+        rewardAmount,
+        rewardAmount,
+        now
+      ),
+    db
+      .prepare(
+        `
+          INSERT INTO chain_transactions (
+            id, user_id, type, direction, asset_symbol, amount, status,
+            tx_hash, network, explorer_url, block_number,
+            related_entity_type, related_entity_id, note, error_message,
+            created_at, updated_at, confirmed_at
+          ) VALUES (?, ?, 'reward', 'in', 'USDC', ?, 'confirmed', NULL, 'offchain-local', '', NULL, 'participation', ?, ?, '', ?, ?, ?)
+        `
+      )
+      .bind(
+        transactionId,
+        submission.student_user_id,
+        rewardAmount,
+        submission.id,
+        `${submission.campaign_title} / ${submission.mission_title} 보상 지급`,
+        now,
+        now,
+        now
+      ),
+    db
+      .prepare(
+        `
+          UPDATE campaigns
+          SET spent_amount = ?,
+              reserved_amount = ?,
+              updated_at = ?
+          WHERE id = ?
+        `
+      )
+      .bind(nextSpentAmount, nextReservedAmount, now, submission.campaign_id),
+    db
+      .prepare(
+        `
+          UPDATE balances
+          SET locked_amount = MAX(CAST(locked_amount AS REAL) - ?, 0),
+              updated_at = ?
+          WHERE user_id = ?
+        `
+      )
+      .bind(rewardAmount, now, campaignBudget.advertiser_user_id)
+  ]);
+
+  return {
+    amount: rewardAmount,
+    transactionId,
+    credited: true
+  };
+}
+
+async function upsertCampaignMissionMetric(
+  db: D1Database,
+  campaignId: string,
+  advertiserUserId: string,
+  input: {
+    title: string;
+    description: string;
+    mission: {
+      title: string;
+      description: string;
+      conditionText: string;
+      verificationGuide: string;
+      steps: string[];
+      reward: string;
+      submissionType: AdvertiserMissionSubmissionType;
+      maxParticipants: number;
+    };
+    status: AdvertiserCampaignStatus;
+    reservedBudget: string;
+    submissions: number;
+    updatedAt: string;
+  }
+) {
+  const existingMission = await db
+    .prepare("SELECT id FROM missions WHERE campaign_id = ? ORDER BY created_at ASC LIMIT 1")
+    .bind(campaignId)
+    .first<{ id: string }>();
+
+  if (existingMission) {
+    await db
+      .prepare(
+        `
+          UPDATE missions
+          SET title = ?,
+              description = ?,
+              condition_text = ?,
+              verification_guide = ?,
+              steps_json = ?,
+              reward_amount = ?,
+              submission_type = ?,
+              max_participants = ?,
+              reserved_budget_amount = ?,
+              status = ?,
+              current_participants = ?,
+              updated_at = ?
+          WHERE campaign_id = ?
+        `
+      )
+      .bind(
+        input.mission.title,
+        input.mission.description,
+        input.mission.conditionText || input.mission.description,
+        input.mission.verificationGuide || getMissionProof(input.mission.submissionType),
+        JSON.stringify(input.mission.steps),
+        input.mission.reward,
+        input.mission.submissionType,
+        input.mission.maxParticipants,
+        input.reservedBudget,
+        input.status,
+        input.submissions,
+        input.updatedAt,
+        campaignId
+      )
+      .run();
+    return;
+  }
+
+  await db
+    .prepare(
+      `
+        INSERT INTO missions (
+          id, campaign_id, advertiser_user_id, title, description, condition_text,
+          verification_guide, steps_json, reward_amount,
+          submission_type, max_participants, current_participants, reserved_budget_amount,
+          status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `
+    )
+    .bind(
+      crypto.randomUUID(),
+      campaignId,
+      advertiserUserId,
+      input.mission.title,
+      input.mission.description,
+      input.mission.conditionText || input.mission.description,
+      input.mission.verificationGuide || getMissionProof(input.mission.submissionType),
+      JSON.stringify(input.mission.steps),
+      input.mission.reward,
+      input.mission.submissionType,
+      input.mission.maxParticipants,
+      input.submissions,
+      input.reservedBudget,
+      input.status,
+      input.updatedAt,
+      input.updatedAt
+    )
+    .run();
+}
+
+async function seedAdvertiserDemoCampaignsIfMissing(c: AppContext, advertiserUserId: string) {
+  if (!isLocalDevelopmentRequest(c)) {
+    return;
+  }
+
+  const db = requireDatabaseBinding(c.env);
+  const countRow = await db
+    .prepare("SELECT COUNT(*) AS count FROM campaigns WHERE advertiser_user_id = ?")
+    .bind(advertiserUserId)
+    .first<{ count: number | string }>();
+
+  if (Number(countRow?.count || 0) > 0) {
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const { startDate, endDate } = getDefaultCampaignDates();
+  const seedCampaigns = [
+    {
+      title: "봄 시즌 로컬 카페 체험 광고",
+      description: "광운대 주변 로컬 카페 방문 체험 광고입니다.",
+      budget: "3000",
+      spent: "1240",
+      status: "active" as const,
+      submissions: 84,
+      mission: {
+        reward: "8",
+        submissionType: "image" as const,
+        maxParticipants: 500
+      }
+    },
+    {
+      title: "캠퍼스 푸드 프로모션",
+      description: "학생식당과 캠퍼스 푸드 프로모션 참여 광고입니다.",
+      budget: "2200",
+      spent: "980",
+      status: "active" as const,
+      submissions: 59,
+      mission: {
+        reward: "5",
+        submissionType: "text" as const,
+        maxParticipants: 400
+      }
+    },
+    {
+      title: "브랜드 SNS 미션형 광고",
+      description: "SNS 리뷰와 링크 인증을 받는 브랜드 광고입니다.",
+      budget: "1800",
+      spent: "1720",
+      status: "ended" as const,
+      submissions: 131,
+      mission: {
+        reward: "12",
+        submissionType: "mixed" as const,
+        maxParticipants: 300
+      }
+    },
+    {
+      title: "신규 제품 바이럴 광고",
+      description: "신규 제품 바이럴 참여를 대기 중인 광고입니다.",
+      budget: "4500",
+      spent: "0",
+      status: "draft" as const,
+      submissions: 0,
+      mission: {
+        reward: "10",
+        submissionType: "mixed" as const,
+        maxParticipants: 600
+      }
+    }
+  ];
+
+  for (const seedCampaign of seedCampaigns) {
+    const campaignId = crypto.randomUUID();
+
+    await db
+      .prepare(
+        `
+          INSERT INTO campaigns (
+            id, advertiser_user_id, title, description, start_date, end_date,
+            budget_amount, reserved_amount, spent_amount, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, '0', ?, ?, ?, ?)
+        `
+      )
+      .bind(
+        campaignId,
+        advertiserUserId,
+        seedCampaign.title,
+        seedCampaign.description,
+        startDate,
+        endDate,
+        seedCampaign.budget,
+        seedCampaign.spent,
+        seedCampaign.status,
+        now,
+        now
+      )
+      .run();
+
+    await upsertCampaignMissionMetric(db, campaignId, advertiserUserId, {
+      title: seedCampaign.title,
+      description: seedCampaign.description,
+      mission: {
+        title: seedCampaign.title,
+        description: seedCampaign.description,
+        conditionText: seedCampaign.description,
+        verificationGuide: getMissionProof(seedCampaign.mission.submissionType),
+        steps: getMissionSteps({ title: seedCampaign.title, submission_type: seedCampaign.mission.submissionType }),
+        reward: seedCampaign.mission.reward,
+        submissionType: seedCampaign.mission.submissionType,
+        maxParticipants: seedCampaign.mission.maxParticipants
+      },
+      status: seedCampaign.status,
+      reservedBudget: "0",
+      submissions: seedCampaign.submissions,
+      updatedAt: now
+    });
+  }
 }
 
 async function completeGoogleSignIn(c: AppContext, profile: {
@@ -430,6 +1971,11 @@ app.get("/api/config", (c) => {
 app.get("/api/auth/me", async (c) => {
   try {
     const user = await requireSessionUser(c);
+
+    if (user.role !== "advertiser") {
+      return c.json(failure(getRoleAccessMessage("advertiser")), 403);
+    }
+
     return c.json(success({ user: toPublicUser(user) }));
   } catch (error) {
     return c.json(failure(error instanceof Error ? error.message : "세션 확인에 실패했습니다."), 401);
@@ -450,6 +1996,333 @@ app.get("/api/mobile/auth/me", async (c) => {
   }
 });
 
+app.get("/api/advertiser/campaigns", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+    const database = requireDatabaseBinding(c.env);
+
+    await seedAdvertiserDemoCampaignsIfMissing(c, user.id);
+
+    const campaigns = (await getAdvertiserCampaignRows(database, user.id)).map(toAdvertiserCampaign);
+
+    return c.json(success({ campaigns }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "광고 목록을 불러오지 못했습니다."), 401);
+  }
+});
+
+app.post("/api/advertiser/campaigns", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+    const body = await c.req.json<AdvertiserCampaignInput>().catch(() => ({}));
+    const database = requireDatabaseBinding(c.env);
+    const now = new Date().toISOString();
+    const defaultDates = getDefaultCampaignDates();
+    const campaignId = crypto.randomUUID();
+    const title = requireText(body.title, "광고명");
+    const description = String(body.description || `${title} 캠페인`).trim();
+    const status = normalizeCampaignStatus(body.status);
+    const submissions = parseIntegerInput(body.submissions);
+    const budget = parseCurrencyInput(body.budget);
+    const spent = parseCurrencyInput(body.spent);
+    const reservedBudget = getCampaignReservedBudget(budget, spent, status);
+    const mission = getAdvertiserMissionInput(body, {
+      campaignTitle: title,
+      campaignDescription: description || `${title} 캠페인`
+    });
+    const reserveDelta = parseAmount(reservedBudget);
+    const balanceStatement = getAdvertiserBudgetBalanceStatement(database, user.id, reserveDelta, now);
+
+    assertCampaignBudgetIsValid(budget, spent);
+    await assertAdvertiserBudgetAvailable(database, user.id, reserveDelta);
+    await database.batch([
+      database
+        .prepare(
+          `
+            INSERT INTO campaigns (
+              id, advertiser_user_id, title, description, start_date, end_date,
+              budget_amount, reserved_amount, spent_amount, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `
+        )
+        .bind(
+          campaignId,
+          user.id,
+          title,
+          description,
+          String(body.startDate || defaultDates.startDate),
+          String(body.endDate || defaultDates.endDate),
+          budget,
+          reservedBudget,
+          spent,
+          status,
+          now,
+          now
+        ),
+      ...(balanceStatement ? [balanceStatement] : [])
+    ]);
+
+    await upsertCampaignMissionMetric(database, campaignId, user.id, {
+      title,
+      description,
+      mission,
+      status,
+      reservedBudget,
+      submissions,
+      updatedAt: now
+    });
+
+    const row = await getAdvertiserCampaignRow(database, user.id, campaignId);
+
+    if (!row) {
+      return c.json(failure("생성한 광고를 불러오지 못했습니다."), 500);
+    }
+
+    return c.json(success({ campaign: toAdvertiserCampaign(row) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "광고 생성에 실패했습니다."), 400);
+  }
+});
+
+app.patch("/api/advertiser/campaigns/:campaignId", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+    const campaignId = requireText(c.req.param("campaignId"), "광고");
+    const body = await c.req.json<AdvertiserCampaignInput>().catch(() => ({}));
+    const database = requireDatabaseBinding(c.env);
+    const existing = await getAdvertiserCampaignRow(database, user.id, campaignId);
+
+    if (!existing) {
+      return c.json(failure("광고를 찾을 수 없습니다."), 404);
+    }
+
+    const now = new Date().toISOString();
+    const title = body.title === undefined ? existing.title : requireText(body.title, "광고명");
+    const description = body.description === undefined ? existing.description : String(body.description || "").trim();
+    const status = body.status === undefined ? normalizeCampaignStatus(existing.status) : normalizeCampaignStatus(body.status);
+    const budget = body.budget === undefined ? existing.budget_amount : parseCurrencyInput(body.budget);
+    const spent = body.spent === undefined ? existing.spent_amount : parseCurrencyInput(body.spent);
+    const shouldRecalculateReservation =
+      body.budget !== undefined || body.spent !== undefined || body.status !== undefined || parseAmount(existing.reserved_amount) > 0;
+    const reservedBudget = shouldRecalculateReservation
+      ? getCampaignReservedBudget(budget, spent, status)
+      : existing.reserved_amount;
+    const reserveDelta = parseAmount(reservedBudget) - parseAmount(existing.reserved_amount);
+    const submissions = body.submissions === undefined ? Number(existing.submissions || 0) : parseIntegerInput(body.submissions);
+    const mission = getAdvertiserMissionInput(body, {
+      campaignTitle: title,
+      campaignDescription: description || `${title} 캠페인`,
+      missionTitle: existing.mission_title,
+      missionDescription: existing.mission_description,
+      missionConditionText: existing.mission_condition_text,
+      missionVerificationGuide: existing.mission_verification_guide,
+      missionStepsJson: existing.mission_steps_json,
+      missionReward: existing.mission_reward_amount,
+      missionSubmissionType: existing.mission_submission_type,
+      missionMaxParticipants: existing.mission_max_participants
+    });
+    const balanceStatement = getAdvertiserBudgetBalanceStatement(database, user.id, reserveDelta, now);
+
+    assertCampaignBudgetIsValid(budget, spent);
+    await assertAdvertiserBudgetAvailable(database, user.id, reserveDelta);
+    await database.batch([
+      database
+        .prepare(
+          `
+            UPDATE campaigns
+            SET title = ?,
+                description = ?,
+                start_date = ?,
+                end_date = ?,
+                budget_amount = ?,
+                reserved_amount = ?,
+                spent_amount = ?,
+                status = ?,
+                updated_at = ?
+            WHERE id = ?
+              AND advertiser_user_id = ?
+          `
+        )
+        .bind(
+          title,
+          description || `${title} 캠페인`,
+          String(body.startDate || existing.start_date),
+          String(body.endDate || existing.end_date),
+          budget,
+          reservedBudget,
+          spent,
+          status,
+          now,
+          campaignId,
+          user.id
+        ),
+      ...(balanceStatement ? [balanceStatement] : [])
+    ]);
+
+    await upsertCampaignMissionMetric(database, campaignId, user.id, {
+      title,
+      description: description || `${title} 캠페인`,
+      mission,
+      status,
+      reservedBudget,
+      submissions,
+      updatedAt: now
+    });
+
+    const row = await getAdvertiserCampaignRow(database, user.id, campaignId);
+
+    if (!row) {
+      return c.json(failure("수정한 광고를 불러오지 못했습니다."), 500);
+    }
+
+    return c.json(success({ campaign: toAdvertiserCampaign(row) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "광고 수정에 실패했습니다."), 400);
+  }
+});
+
+app.get("/api/advertiser/deposits", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+    const data = await getAdvertiserDepositData(requireDatabaseBinding(c.env), user, c.env);
+
+    return c.json(success(data));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "예치 정보를 불러오지 못했습니다."), 401);
+  }
+});
+
+app.post("/api/advertiser/deposits", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+
+    if (!user.linked_wallet_address) {
+      return c.json(failure("예치하려면 먼저 광고주 지갑을 연결해 주세요."), 409);
+    }
+
+    const body = await c.req.json<AdvertiserDepositInput>().catch(() => ({}));
+    const amount = parseAmount(parseCurrencyInput(body.amount));
+
+    if (amount <= 0) {
+      return c.json(failure("예치 금액을 입력해 주세요."), 400);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const now = new Date().toISOString();
+    const amountText = formatAmount(amount);
+    const transactionId = crypto.randomUUID();
+    const txHash = String(body.txHash || createLocalTxHash()).trim();
+
+    await database.batch([
+      database
+        .prepare(
+          `
+            INSERT INTO balances (
+              user_id, deposited_amount, available_amount, locked_amount,
+              reward_amount, withdrawable_amount, updated_at
+            ) VALUES (?, ?, ?, '0', '0', '0', ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+              deposited_amount = CAST(balances.deposited_amount AS REAL) + CAST(excluded.deposited_amount AS REAL),
+              available_amount = CAST(balances.available_amount AS REAL) + CAST(excluded.available_amount AS REAL),
+              updated_at = excluded.updated_at
+          `
+        )
+        .bind(user.id, amountText, amountText, now),
+      database
+        .prepare(
+          `
+            INSERT INTO chain_transactions (
+              id, user_id, type, direction, asset_symbol, amount, status,
+              tx_hash, network, explorer_url, block_number,
+              related_entity_type, related_entity_id, note, error_message,
+              created_at, updated_at, confirmed_at
+            ) VALUES (?, ?, 'deposit', 'in', 'USDC', ?, 'confirmed', ?, ?, '', NULL, 'deposit', ?, '광고 예산 예치', '', ?, ?, ?)
+          `
+        )
+        .bind(transactionId, user.id, amountText, txHash, c.env.CHAIN_NAME || "sepolia", transactionId, now, now, now)
+    ]);
+
+    const data = await getAdvertiserDepositData(database, user, c.env);
+    const deposit = data.deposits.find((item) => item.id === transactionId) || null;
+
+    return c.json(success({ ...data, deposit }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "예치 처리에 실패했습니다."), 400);
+  }
+});
+
+app.get("/api/advertiser/submissions", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+    const database = requireDatabaseBinding(c.env);
+    const submissions = (await getAdvertiserSubmissionRows(database, user.id)).map(toAdvertiserSubmission);
+
+    return c.json(success({ submissions }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "제출 검수 목록을 불러오지 못했습니다."), 401);
+  }
+});
+
+app.patch("/api/advertiser/submissions/:participationId", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "advertiser");
+    const participationId = requireText(c.req.param("participationId"), "제출 건");
+    const body = await c.req.json<AdvertiserSubmissionReviewInput>().catch(() => ({}));
+    const nextStatus = String(body.status || "").trim();
+    const reviewNote = String(body.reviewNote || "").trim();
+    const database = requireDatabaseBinding(c.env);
+    const existing = await getAdvertiserSubmissionRow(database, user.id, participationId);
+
+    if (!existing) {
+      return c.json(failure("제출 건을 찾을 수 없습니다."), 404);
+    }
+
+    if (existing.status === "joined") {
+      return c.json(failure("아직 제출되지 않은 참여 건입니다."), 409);
+    }
+
+    if (existing.status === "rewarded") {
+      return c.json(failure("이미 보상 지급 처리된 제출 건은 변경할 수 없습니다."), 409);
+    }
+
+    if (nextStatus !== "approved" && nextStatus !== "rejected") {
+      return c.json(failure("승인 또는 반려 상태만 선택할 수 있습니다."), 400);
+    }
+
+    const now = new Date().toISOString();
+
+    if (nextStatus === "approved") {
+      await settleSubmissionReward(database, existing, now, reviewNote || "승인 및 보상 지급 완료");
+    } else {
+      await database
+        .prepare(
+          `
+            UPDATE participations
+            SET status = 'rejected',
+                review_note = ?,
+                rejection_reason = ?,
+                rejected_at = ?,
+                approved_at = NULL,
+                updated_at = ?
+            WHERE id = ?
+          `
+        )
+        .bind(reviewNote || "미션 조건을 다시 확인해 주세요.", reviewNote || "미션 조건을 다시 확인해 주세요.", now, now, participationId)
+        .run();
+    }
+
+    const nextRow = await getAdvertiserSubmissionRow(database, user.id, participationId);
+
+    if (!nextRow) {
+      return c.json(failure("검수 결과를 불러오지 못했습니다."), 500);
+    }
+
+    return c.json(success({ submission: toAdvertiserSubmission(nextRow) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "제출 검수 처리에 실패했습니다."), 400);
+  }
+});
+
 app.post("/api/auth/logout", async (c) => {
   deleteCookie(c, SESSION_COOKIE_NAME, {
     path: "/"
@@ -464,6 +2337,565 @@ app.post("/api/mobile/auth/logout", async (c) => {
   });
 
   return c.json(success({ ok: true }));
+});
+
+app.get("/api/mobile/missions", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const query = String(c.req.query("query") || "").trim().toLowerCase();
+    const category = String(c.req.query("category") || "전체").trim();
+    const status = String(c.req.query("status") || "").trim();
+    const rows = await getStudentMissionRows(requireDatabaseBinding(c.env), user.id);
+    const missions = rows.map(toStudentMission).filter((mission) => {
+      const matchesCategory = category === "전체" || !category || mission.category === category;
+      const matchesStatus = !status || mission.status === status;
+      const matchesQuery =
+        !query ||
+        `${mission.title} ${mission.brand} ${mission.location} ${mission.description} ${mission.proof} ${mission.steps.join(" ")}`
+          .toLowerCase()
+          .includes(query);
+
+      return matchesCategory && matchesStatus && matchesQuery;
+    });
+
+    return c.json(
+      success({
+        missions,
+        filters: {
+          categories: ["전체", "방문", "SNS", "설문"],
+          statuses: ["available", "active", "submitted", "approved", "rejected"]
+        }
+      })
+    );
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "미션 목록을 불러오지 못했습니다."), 401);
+  }
+});
+
+app.get("/api/mobile/missions/recommended", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const rows = await getStudentMissionRows(requireDatabaseBinding(c.env), user.id);
+    const missions = rows
+      .map(toStudentMission)
+      .filter((mission) => mission.status === "available")
+      .sort((left, right) => right.participants / right.capacity - left.participants / left.capacity)
+      .slice(0, 3);
+
+    return c.json(success({ missions }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "추천 미션을 불러오지 못했습니다."), 401);
+  }
+});
+
+app.get("/api/mobile/missions/:missionId", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const missionId = requireText(c.req.param("missionId"), "미션");
+    const row = await getStudentMissionRow(requireDatabaseBinding(c.env), user.id, missionId);
+
+    if (!row || (!row.participation_id && !isMissionOpen(row))) {
+      return c.json(failure("미션을 찾을 수 없습니다."), 404);
+    }
+
+    return c.json(success({ mission: toStudentMission(row) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "미션 상세를 불러오지 못했습니다."), 401);
+  }
+});
+
+app.post("/api/mobile/missions/:missionId/join", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const missionId = requireText(c.req.param("missionId"), "미션");
+    const database = requireDatabaseBinding(c.env);
+    const row = await getStudentMissionRow(database, user.id, missionId);
+
+    if (!row) {
+      return c.json(failure("미션을 찾을 수 없습니다."), 404);
+    }
+
+    if (row.participation_id) {
+      return c.json(success({ mission: toStudentMission(row) }));
+    }
+
+    if (!isMissionOpen(row)) {
+      return c.json(failure(getMissionUnavailableMessage(row)), 409);
+    }
+
+    const now = new Date().toISOString();
+
+    await database.batch([
+      database
+        .prepare(
+          `
+            INSERT INTO participations (
+              id, mission_id, student_user_id, status,
+              proof_text, proof_url, review_note, rejection_reason,
+              joined_at, submitted_at, approved_at, rewarded_at, rejected_at,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, 'joined', '', '', '', '', ?, NULL, NULL, NULL, NULL, ?, ?)
+          `
+        )
+        .bind(crypto.randomUUID(), missionId, user.id, now, now, now),
+      database
+        .prepare(
+          `
+            UPDATE missions
+            SET current_participants = current_participants + 1,
+                updated_at = ?
+            WHERE id = ?
+          `
+        )
+        .bind(now, missionId)
+    ]);
+
+    const nextRow = await getStudentMissionRow(database, user.id, missionId);
+
+    return c.json(success({ mission: nextRow ? toStudentMission(nextRow) : toStudentMission(row) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "미션 참여에 실패했습니다."), 400);
+  }
+});
+
+app.post("/api/mobile/missions/:missionId/submit", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const missionId = requireText(c.req.param("missionId"), "미션");
+    const body = await c.req.json<{ proofText?: string; proofUrl?: string }>().catch(() => ({}));
+    const proofText = requireText(body.proofText || body.proofUrl, "인증 내용");
+    const proofUrl = String(body.proofUrl || "").trim();
+    const database = requireDatabaseBinding(c.env);
+    const row = await getStudentMissionRow(database, user.id, missionId);
+
+    if (!row || !row.participation_id) {
+      return c.json(failure("먼저 미션에 참여해 주세요."), 409);
+    }
+
+    if (!["joined", "rejected"].includes(row.participation_status || "")) {
+      return c.json(failure("이미 제출되었거나 완료된 미션입니다."), 409);
+    }
+
+    const now = new Date().toISOString();
+
+    await database
+      .prepare(
+        `
+          UPDATE participations
+          SET status = 'submitted',
+              proof_text = ?,
+              proof_url = ?,
+              submitted_at = ?,
+              rejection_reason = '',
+              updated_at = ?
+          WHERE id = ?
+        `
+      )
+      .bind(proofText, proofUrl, now, now, row.participation_id)
+      .run();
+
+    const nextRow = await getStudentMissionRow(database, user.id, missionId);
+
+    return c.json(success({ mission: nextRow ? toStudentMission(nextRow) : toStudentMission(row) }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "인증 제출에 실패했습니다."), 400);
+  }
+});
+
+app.get("/api/mobile/rewards", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const database = requireDatabaseBinding(c.env);
+    const rewardsResult = await database
+      .prepare(
+        `
+          SELECT
+            participations.id,
+            missions.title,
+            users.company_name AS brand,
+            missions.reward_amount,
+            participations.status AS participation_status,
+            participations.updated_at
+          FROM participations
+          JOIN missions ON missions.id = participations.mission_id
+          JOIN users ON users.id = missions.advertiser_user_id
+          WHERE participations.student_user_id = ?
+            AND participations.status != 'joined'
+          ORDER BY participations.updated_at DESC
+        `
+      )
+      .bind(user.id)
+      .all<RewardRow>();
+    const withdrawalsResult = await database
+      .prepare(
+        `
+          SELECT *
+          FROM withdrawals
+          WHERE student_user_id = ?
+          ORDER BY created_at DESC
+        `
+      )
+      .bind(user.id)
+      .all<WithdrawalRow>();
+    const balance = await database
+      .prepare(
+        `
+          SELECT reward_amount, withdrawable_amount
+          FROM balances
+          WHERE user_id = ?
+          LIMIT 1
+        `
+      )
+      .bind(user.id)
+      .first<BalanceRow>();
+    const rewards = (rewardsResult.results || []).map((reward) => ({
+      id: reward.id,
+      title: reward.title,
+      brand: reward.brand || "K-AD 파트너",
+      amount: parseAmount(reward.reward_amount),
+      status: getStudentMissionStatus(reward.participation_status),
+      updatedAt: reward.updated_at
+    }));
+    const withdrawals = (withdrawalsResult.results || []).map((withdrawal) => ({
+      id: withdrawal.id,
+      walletAddress: withdrawal.wallet_address,
+      amount: parseAmount(withdrawal.amount),
+      status: withdrawal.status,
+      txHash: withdrawal.tx_hash || "",
+      explorerUrl: withdrawal.explorer_url || "",
+      note: withdrawal.note || "",
+      createdAt: withdrawal.created_at,
+      updatedAt: withdrawal.updated_at
+    }));
+    const transactions = await getMobileTransactions(database, user.id);
+    const approvedFromRewards = rewards
+      .filter((reward) => reward.status === "approved")
+      .reduce((sum, reward) => sum + reward.amount, 0);
+    const pending = rewards
+      .filter((reward) => reward.status === "submitted")
+      .reduce((sum, reward) => sum + reward.amount, 0);
+    const withdrawn = withdrawals
+      .filter((withdrawal) => withdrawal.status !== "failed")
+      .reduce((sum, withdrawal) => sum + withdrawal.amount, 0);
+    const balanceRewardAmount = balance ? parseAmount(balance.reward_amount) : 0;
+    const approved = Math.max(balanceRewardAmount, approvedFromRewards);
+    const computedWithdrawable = Math.max(0, approvedFromRewards - withdrawn);
+    const withdrawable =
+      balance && balanceRewardAmount >= approvedFromRewards
+        ? parseAmount(balance.withdrawable_amount)
+        : computedWithdrawable;
+
+    return c.json(
+      success({
+        summary: {
+          totalEarned: approved,
+          approved,
+          pending,
+          withdrawn,
+          withdrawable
+        },
+        walletAddress: user.linked_wallet_address || "",
+        rewards,
+        withdrawals,
+        transactions
+      })
+    );
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "보상 내역을 불러오지 못했습니다."), 401);
+  }
+});
+
+app.get("/api/mobile/rewards/transactions", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+    const limit = parsePositiveIntegerInput(c.req.query("limit"), 50);
+    const transactions = await getMobileTransactions(requireDatabaseBinding(c.env), user.id, limit);
+
+    return c.json(success({ transactions }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "거래 내역을 불러오지 못했습니다."), 401);
+  }
+});
+
+app.post("/api/mobile/rewards/withdrawals", async (c) => {
+  try {
+    const user = await requireRoleSessionUser(c, "student");
+
+    if (!user.linked_wallet_address) {
+      return c.json(failure("출금하려면 먼저 지갑을 연결해 주세요."), 409);
+    }
+
+    const body = await c.req.json<{ amount?: number | string }>().catch(() => ({}));
+    const database = requireDatabaseBinding(c.env);
+    const rewardsResult = await database
+      .prepare(
+        `
+          SELECT missions.reward_amount, participations.status AS participation_status
+          FROM participations
+          JOIN missions ON missions.id = participations.mission_id
+          WHERE participations.student_user_id = ?
+            AND participations.status IN ('approved', 'rewarded')
+        `
+      )
+      .bind(user.id)
+      .all<{ reward_amount: string; participation_status: ParticipationStatus }>();
+    const withdrawalsResult = await database
+      .prepare(
+        `
+          SELECT amount, status
+          FROM withdrawals
+          WHERE student_user_id = ?
+            AND status != 'failed'
+        `
+      )
+      .bind(user.id)
+      .all<{ amount: string; status: string }>();
+    const balance = await database
+      .prepare(
+        `
+          SELECT reward_amount, withdrawable_amount
+          FROM balances
+          WHERE user_id = ?
+          LIMIT 1
+        `
+      )
+      .bind(user.id)
+      .first<BalanceRow>();
+    const approved = (rewardsResult.results || []).reduce((sum, reward) => sum + parseAmount(reward.reward_amount), 0);
+    const withdrawn = (withdrawalsResult.results || []).reduce((sum, withdrawal) => sum + parseAmount(withdrawal.amount), 0);
+    const balanceRewardAmount = balance ? parseAmount(balance.reward_amount) : 0;
+    const currentRewardAmount = Math.max(balanceRewardAmount, approved);
+    const computedWithdrawable = Math.max(0, approved - withdrawn);
+    const withdrawable =
+      balance && balanceRewardAmount >= approved
+        ? parseAmount(balance.withdrawable_amount)
+        : computedWithdrawable;
+    const requestedAmount = body.amount === undefined || body.amount === "" ? withdrawable : parseAmount(body.amount);
+
+    if (requestedAmount <= 0) {
+      return c.json(failure("출금 가능한 보상이 없습니다."), 409);
+    }
+
+    if (requestedAmount > withdrawable) {
+      return c.json(failure("출금 요청 금액이 출금 가능 금액보다 큽니다."), 409);
+    }
+
+    const now = new Date().toISOString();
+    const withdrawalId = crypto.randomUUID();
+    const transactionId = crypto.randomUUID();
+    const nextWithdrawable = subtractAmount(withdrawable, requestedAmount);
+    const normalizedRewardAmount = formatAmount(Math.max(currentRewardAmount, approved));
+
+    await database.batch([
+      database
+        .prepare(
+          `
+            INSERT INTO withdrawals (
+              id, student_user_id, wallet_address, amount,
+              status, tx_hash, explorer_url, note,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'processing', NULL, NULL, '학생 모바일 출금 요청', ?, ?)
+          `
+        )
+        .bind(withdrawalId, user.id, user.linked_wallet_address, formatAmount(requestedAmount), now, now),
+      database
+        .prepare(
+          `
+            INSERT INTO balances (
+              user_id, deposited_amount, available_amount, locked_amount,
+              reward_amount, withdrawable_amount, updated_at
+            ) VALUES (?, '0', '0', '0', ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+              reward_amount = CASE
+                WHEN CAST(balances.reward_amount AS REAL) < CAST(excluded.reward_amount AS REAL)
+                  THEN excluded.reward_amount
+                ELSE balances.reward_amount
+              END,
+              withdrawable_amount = excluded.withdrawable_amount,
+              updated_at = excluded.updated_at
+          `
+        )
+        .bind(user.id, normalizedRewardAmount, nextWithdrawable, now),
+      database
+        .prepare(
+          `
+            INSERT INTO chain_transactions (
+              id, user_id, type, direction, asset_symbol, amount, status,
+              tx_hash, network, explorer_url, block_number,
+              related_entity_type, related_entity_id, note, error_message,
+              created_at, updated_at, confirmed_at
+            ) VALUES (?, ?, 'withdraw', 'out', 'USDC', ?, 'pending', NULL, 'offchain-local', '', NULL, 'withdrawal', ?, '학생 모바일 출금 요청', '', ?, ?, NULL)
+          `
+        )
+        .bind(transactionId, user.id, formatAmount(requestedAmount), withdrawalId, now, now)
+    ]);
+
+    const withdrawal = await database
+      .prepare("SELECT * FROM withdrawals WHERE id = ?")
+      .bind(withdrawalId)
+      .first<WithdrawalRow>();
+
+    return c.json(
+      success({
+        withdrawal: withdrawal
+          ? {
+              id: withdrawal.id,
+              walletAddress: withdrawal.wallet_address,
+              amount: parseAmount(withdrawal.amount),
+              status: withdrawal.status,
+              txHash: withdrawal.tx_hash || "",
+              explorerUrl: withdrawal.explorer_url || "",
+              note: withdrawal.note || "",
+              createdAt: withdrawal.created_at,
+              updatedAt: withdrawal.updated_at
+            }
+          : null
+      })
+    );
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "출금 요청에 실패했습니다."), 400);
+  }
+});
+
+app.patch("/api/dev/withdrawals/:withdrawalId", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("출금 정산 테스트는 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const withdrawalId = requireText(c.req.param("withdrawalId"), "출금 요청");
+    const body = await c.req.json<WithdrawalSettlementInput>().catch(() => ({}));
+    const nextStatus = String(body.status || "").trim();
+
+    if (nextStatus !== "sent" && nextStatus !== "failed") {
+      return c.json(failure("출금 상태는 sent 또는 failed만 처리할 수 있습니다."), 400);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const withdrawal = await database
+      .prepare("SELECT * FROM withdrawals WHERE id = ?")
+      .bind(withdrawalId)
+      .first<WithdrawalRow>();
+
+    if (!withdrawal) {
+      return c.json(failure("출금 요청을 찾을 수 없습니다."), 404);
+    }
+
+    if (withdrawal.status !== "processing") {
+      return c.json(failure("이미 처리된 출금 요청입니다."), 409);
+    }
+
+    const now = new Date().toISOString();
+    const txHash = String(body.txHash || withdrawal.tx_hash || "").trim();
+    const explorerUrl = String(body.explorerUrl || withdrawal.explorer_url || "").trim();
+    const note =
+      String(body.note || "").trim() ||
+      (nextStatus === "sent" ? "출금 전송 완료" : "출금 전송 실패");
+    const errorMessage =
+      nextStatus === "failed"
+        ? String(body.errorMessage || note).trim()
+        : "";
+    const statements = [
+      database
+        .prepare(
+          `
+            UPDATE withdrawals
+            SET status = ?,
+                tx_hash = ?,
+                explorer_url = ?,
+                note = ?,
+                updated_at = ?
+            WHERE id = ?
+          `
+        )
+        .bind(nextStatus, txHash || null, explorerUrl || null, note, now, withdrawalId),
+      database
+        .prepare(
+          `
+            UPDATE chain_transactions
+            SET status = ?,
+                tx_hash = ?,
+                explorer_url = ?,
+                note = ?,
+                error_message = ?,
+                updated_at = ?,
+                confirmed_at = ?
+            WHERE related_entity_type = 'withdrawal'
+              AND related_entity_id = ?
+              AND type = 'withdraw'
+          `
+        )
+        .bind(
+          nextStatus === "sent" ? "confirmed" : "failed",
+          txHash || null,
+          explorerUrl || "",
+          note,
+          errorMessage,
+          now,
+          nextStatus === "sent" ? now : null,
+          withdrawalId
+        )
+    ];
+
+    if (nextStatus === "failed") {
+      const balance = await database
+        .prepare(
+          `
+            SELECT reward_amount, withdrawable_amount
+            FROM balances
+            WHERE user_id = ?
+            LIMIT 1
+          `
+        )
+        .bind(withdrawal.student_user_id)
+        .first<BalanceRow>();
+      const restoredWithdrawable = addAmount(balance?.withdrawable_amount, withdrawal.amount);
+      const rewardAmount = balance?.reward_amount || withdrawal.amount;
+
+      statements.push(
+        database
+          .prepare(
+            `
+              INSERT INTO balances (
+                user_id, deposited_amount, available_amount, locked_amount,
+                reward_amount, withdrawable_amount, updated_at
+              ) VALUES (?, '0', '0', '0', ?, ?, ?)
+              ON CONFLICT(user_id) DO UPDATE SET
+                withdrawable_amount = excluded.withdrawable_amount,
+                updated_at = excluded.updated_at
+            `
+          )
+          .bind(withdrawal.student_user_id, rewardAmount, restoredWithdrawable, now)
+      );
+    }
+
+    await database.batch(statements);
+
+    const nextWithdrawal = await database
+      .prepare("SELECT * FROM withdrawals WHERE id = ?")
+      .bind(withdrawalId)
+      .first<WithdrawalRow>();
+
+    return c.json(
+      success({
+        withdrawal: nextWithdrawal
+          ? {
+              id: nextWithdrawal.id,
+              walletAddress: nextWithdrawal.wallet_address,
+              amount: parseAmount(nextWithdrawal.amount),
+              status: nextWithdrawal.status,
+              txHash: nextWithdrawal.tx_hash || "",
+              explorerUrl: nextWithdrawal.explorer_url || "",
+              note: nextWithdrawal.note || "",
+              createdAt: nextWithdrawal.created_at,
+              updatedAt: nextWithdrawal.updated_at
+            }
+          : null
+      })
+    );
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "출금 정산 처리에 실패했습니다."), 400);
+  }
 });
 
 app.post("/api/dev/login", async (c) => {
@@ -693,6 +3125,37 @@ app.post("/api/dev/registration/reset", async (c) => {
   }
 });
 
+app.post("/api/dev/mobile/reset-students", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("이 초기화 기능은 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const usersResult = await database
+      .prepare("SELECT id FROM users WHERE role = 'student'")
+      .all<{ id: string }>();
+    const userIds = (usersResult.results || []).map((user) => user.id);
+
+    for (const userId of userIds) {
+      await deleteUserTestData(database, userId);
+    }
+
+    deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+
+    return c.json(
+      success({
+        removed: userIds.length
+      })
+    );
+  } catch (error) {
+    return c.json(
+      failure(error instanceof Error ? error.message : "모바일 테스트 데이터 초기화에 실패했습니다."),
+      400
+    );
+  }
+});
+
 app.post("/api/dev/wallet/reset", async (c) => {
   try {
     if (!isLocalDevelopmentRequest(c)) {
@@ -812,7 +3275,10 @@ app.post("/api/auth/wallet/verify", async (c) => {
     const walletAddress = normalizeWalletAddress(requireText(body.walletAddress, "지갑 주소"));
     const nonce = requireText(body.nonce, "nonce");
     const signature = requireText(body.signature, "서명");
-    return completeWalletSignIn(c, { walletAddress, nonce, signature });
+    return completeWalletSignIn(c, { walletAddress, nonce, signature }, {
+      requiredRole: "advertiser",
+      registrationRole: "advertiser"
+    });
   } catch (error) {
     return c.json(
       failure(error instanceof Error ? error.message : "지갑 로그인 처리에 실패했습니다."),
