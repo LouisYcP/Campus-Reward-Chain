@@ -3,10 +3,13 @@
 node_modules
 npm-debug.log*
 *.docx
+.codex/
+.expo/
 
 apps/web/dist
 apps/api/.wrangler
 apps/api/.dev.vars
+apps/mobile/.expo/
 
 .codex_report_render
 .codex_report_render_combined

@@ -31,6 +31,9 @@ export type PublicConfig = {
     id: number;
     mode: string;
     tokenSymbol: string;
+    tokenDecimals: number;
+    escrowAddress: string;
+    tokenAddress: string;
   };
   setup: {
     databaseReady: boolean;

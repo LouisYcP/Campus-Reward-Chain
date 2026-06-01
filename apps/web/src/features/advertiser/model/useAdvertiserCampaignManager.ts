@@ -18,7 +18,7 @@ import {
   advertiserRecentActivities,
   type AdvertiserCampaignItem
 } from "./dashboard";
-import { getCampaignStatusLabel, getNextCampaignStatus } from "./campaign-management";
+import { getCampaignStatusLabel, type CampaignStatus } from "./campaign-management";
 
 type CampaignMutationPayload = Omit<AdvertiserCampaignItem, "id">;
 
@@ -151,8 +151,7 @@ export function useAdvertiserCampaignManager() {
     }
   }
 
-  async function toggleCampaignStatus(targetCampaign: AdvertiserCampaignItem) {
-    const nextStatus = getNextCampaignStatus(targetCampaign.status);
+  async function changeCampaignStatus(targetCampaign: AdvertiserCampaignItem, nextStatus: CampaignStatus) {
     setBusyAction("status");
     setBusyCampaignId(targetCampaign.id);
     setErrorMessage("");
@@ -165,7 +164,7 @@ export function useAdvertiserCampaignManager() {
         current.map((campaign) => (campaign.id === targetCampaign.id ? updatedCampaign : campaign))
       );
       pushActivity(
-        nextStatus === "active" ? "광고 재개" : "광고 중단",
+        nextStatus === "active" ? "광고 시작" : nextStatus === "ended" ? "광고 종료" : "광고 중단",
         `${targetCampaign.title} 광고가 ${getCampaignStatusLabel(nextStatus)} 상태로 전환되었습니다.`
       );
     } catch (error) {
@@ -223,6 +222,6 @@ export function useAdvertiserCampaignManager() {
     loadReviewSubmissions,
     reviewSubmission,
     updateCampaign,
-    toggleCampaignStatus
+    changeCampaignStatus
   };
 }

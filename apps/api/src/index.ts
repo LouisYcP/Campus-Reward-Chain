@@ -27,6 +27,7 @@ import { signToken, verifyToken, type RegistrationPayload, type SessionPayload }
 import { createWalletLoginMessage, normalizeWalletAddress, recoverWalletAddress } from "./lib/wallet";
 
 const SESSION_COOKIE_NAME = "crc_session";
+const DEV_STUDENT_WALLET_ADDRESS = normalizeWalletAddress("0xb1530000000000000000000000000000001996b5");
 type AppContext = Context<{ Bindings: Env }>;
 type UserRole = "student" | "advertiser";
 type AuthSurfaceOptions = {
@@ -41,6 +42,24 @@ type RegisterBody = {
   phone?: string;
   companyName?: string;
 };
+
+function getDevUserProfile(role: UserRole) {
+  return role === "advertiser"
+    ? {
+        googleSub: "dev-google-advertiser",
+        name: "광운대학교",
+        email: "dev.advertiser@campus-reward-chain.local",
+        phone: "010-0000-0002",
+        companyName: "광운대학교"
+      }
+    : {
+        googleSub: "dev-google-student",
+        name: "테스트 학생",
+        email: "dev.student@campus-reward-chain.local",
+        phone: "010-0000-0001",
+        companyName: ""
+      };
+}
 type ParticipationStatus = "joined" | "submitted" | "approved" | "rejected" | "rewarded";
 type StudentMissionStatus = "available" | "active" | "submitted" | "approved" | "rejected";
 type MissionCategory = "방문" | "SNS" | "설문";
@@ -95,6 +114,11 @@ type WithdrawalRow = {
   note: string | null;
   created_at: string;
   updated_at: string;
+};
+type DevWithdrawalRow = WithdrawalRow & {
+  student_name: string;
+  student_email: string;
+  student_phone: string | null;
 };
 type BalanceRow = {
   deposited_amount?: string;
@@ -209,6 +233,30 @@ type AdvertiserDepositInput = {
   amount?: string | number;
   txHash?: string;
 };
+type JsonRpcEnvelope<T> = {
+  result?: T;
+  error?: {
+    message?: string;
+  };
+};
+type RpcTransactionReceipt = {
+  status?: string;
+  to?: string;
+  blockNumber?: string;
+  logs?: Array<{
+    address?: string;
+    topics?: string[];
+    data?: string;
+  }>;
+};
+type DepositVerificationResult = {
+  status: ChainTransactionRow["status"];
+  blockNumber: number | null;
+  explorerUrl: string;
+  note: string;
+  errorMessage: string;
+  confirmedAt: string | null;
+};
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -317,6 +365,26 @@ function toPublicUser(user: UserRow) {
     walletAddress: user.linked_wallet_address || "",
     updatedAt: user.updated_at,
     createdAt: user.created_at
+  };
+}
+
+function toDevWithdrawalDto(withdrawal: DevWithdrawalRow) {
+  return {
+    id: withdrawal.id,
+    student: {
+      id: withdrawal.student_user_id,
+      name: withdrawal.student_name,
+      email: withdrawal.student_email,
+      phone: withdrawal.student_phone || ""
+    },
+    walletAddress: withdrawal.wallet_address,
+    amount: parseAmount(withdrawal.amount),
+    status: withdrawal.status,
+    txHash: withdrawal.tx_hash || "",
+    explorerUrl: withdrawal.explorer_url || "",
+    note: withdrawal.note || "",
+    createdAt: withdrawal.created_at,
+    updatedAt: withdrawal.updated_at
   };
 }
 
@@ -512,6 +580,191 @@ function getAdvertiserBudgetBalanceStatement(
 
 function createLocalTxHash() {
   return `0x${crypto.randomUUID().replace(/-/g, "")}${crypto.randomUUID().replace(/-/g, "")}`;
+}
+
+function isTxHash(value: string) {
+  return /^0x[a-fA-F0-9]{64}$/.test(value.trim());
+}
+
+function isEvmAddress(value: string | null | undefined) {
+  return /^0x[a-fA-F0-9]{40}$/.test(String(value || "").trim());
+}
+
+function normalizeEvmAddress(value: string | null | undefined) {
+  const normalized = String(value || "").trim();
+
+  if (!isEvmAddress(normalized)) {
+    return "";
+  }
+
+  return normalized.toLowerCase();
+}
+
+function getTokenDecimals(env: Env) {
+  const tokenDecimals = Number(env.STABLE_TOKEN_DECIMALS || "6");
+
+  return Number.isInteger(tokenDecimals) && tokenDecimals >= 0 ? tokenDecimals : 6;
+}
+
+function parseTokenUnits(value: string, decimals: number) {
+  const normalized = value.replace(/,/g, "").trim();
+
+  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+    throw new Error("전송 금액을 숫자로 입력해 주세요.");
+  }
+
+  const [wholePart, fractionPart = ""] = normalized.split(".");
+
+  if (fractionPart.length > decimals) {
+    throw new Error(`소수점은 최대 ${decimals}자리까지 입력할 수 있습니다.`);
+  }
+
+  return BigInt(wholePart || "0") * (10n ** BigInt(decimals)) + BigInt((fractionPart + "0".repeat(decimals)).slice(0, decimals) || "0");
+}
+
+function getBlockExplorerTxUrl(env: Env, txHash: string) {
+  const explorerUrl = String(env.BLOCK_EXPLORER_URL || "").replace(/\/$/, "");
+
+  return explorerUrl ? `${explorerUrl}/tx/${txHash}` : "";
+}
+
+function getAddressTopic(address: string) {
+  return `0x${normalizeEvmAddress(address).slice(2).padStart(64, "0")}`;
+}
+
+function parseHexBigInt(value: string | null | undefined) {
+  try {
+    return BigInt(value || "0x0");
+  } catch {
+    return 0n;
+  }
+}
+
+async function callJsonRpc<T>(env: Env, method: string, params: unknown[]) {
+  const rpcUrl = String(env.RPC_URL || "").trim();
+
+  if (!rpcUrl) {
+    throw new Error("RPC_URL이 설정되지 않았습니다.");
+  }
+
+  const response = await fetch(rpcUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: crypto.randomUUID(),
+      method,
+      params
+    })
+  });
+  const payload = (await response.json()) as JsonRpcEnvelope<T>;
+
+  if (!response.ok || payload.error) {
+    throw new Error(payload.error?.message || "RPC 요청에 실패했습니다.");
+  }
+
+  return payload.result || null;
+}
+
+async function verifyDepositTransaction(env: Env, txHash: string, amountText: string, now: string): Promise<DepositVerificationResult> {
+  const explorerUrl = getBlockExplorerTxUrl(env, txHash);
+  const escrowAddress = normalizeEvmAddress(env.ESCROW_ADDRESS);
+  const tokenAddress = normalizeEvmAddress(env.USDC_TOKEN_ADDRESS);
+
+  if (!env.RPC_URL || !escrowAddress || !tokenAddress) {
+    return {
+      status: "pending",
+      blockNumber: null,
+      explorerUrl,
+      note: "전송 해시 접수, RPC 검증 대기",
+      errorMessage: "",
+      confirmedAt: null
+    };
+  }
+
+  let receipt: RpcTransactionReceipt | null = null;
+
+  try {
+    receipt = await callJsonRpc<RpcTransactionReceipt | null>(env, "eth_getTransactionReceipt", [txHash]);
+  } catch (error) {
+    return {
+      status: "pending",
+      blockNumber: null,
+      explorerUrl,
+      note: "RPC 검증 실패, 재시도 대기",
+      errorMessage: error instanceof Error ? error.message : "RPC 검증에 실패했습니다.",
+      confirmedAt: null
+    };
+  }
+
+  if (!receipt) {
+    return {
+      status: "pending",
+      blockNumber: null,
+      explorerUrl,
+      note: "체인 receipt 대기",
+      errorMessage: "",
+      confirmedAt: null
+    };
+  }
+
+  const blockNumber = Number.parseInt(String(receipt.blockNumber || "0x0"), 16) || null;
+
+  if (String(receipt.status || "").toLowerCase() !== "0x1") {
+    return {
+      status: "failed",
+      blockNumber,
+      explorerUrl,
+      note: "체인 전송 실패",
+      errorMessage: "트랜잭션이 실패 상태입니다.",
+      confirmedAt: null
+    };
+  }
+
+  if (normalizeEvmAddress(receipt.to) !== tokenAddress) {
+    return {
+      status: "failed",
+      blockNumber,
+      explorerUrl,
+      note: "토큰 계약 불일치",
+      errorMessage: "트랜잭션 대상이 설정된 토큰 계약과 다릅니다.",
+      confirmedAt: null
+    };
+  }
+
+  const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const escrowTopic = getAddressTopic(escrowAddress);
+  const expectedAmount = parseTokenUnits(amountText, getTokenDecimals(env));
+  const hasMatchingTransfer = (receipt.logs || []).some((log) => {
+    const topics = log.topics || [];
+
+    return normalizeEvmAddress(log.address) === tokenAddress
+      && String(topics[0] || "").toLowerCase() === transferTopic
+      && String(topics[2] || "").toLowerCase() === escrowTopic
+      && parseHexBigInt(log.data) === expectedAmount;
+  });
+
+  if (!hasMatchingTransfer) {
+    return {
+      status: "failed",
+      blockNumber,
+      explorerUrl,
+      note: "Escrow 입금 로그 불일치",
+      errorMessage: "설정된 Escrow 주소와 금액에 맞는 Transfer 로그를 찾지 못했습니다.",
+      confirmedAt: null
+    };
+  }
+
+  return {
+    status: "confirmed",
+    blockNumber,
+    explorerUrl,
+    note: "체인 검증 완료",
+    errorMessage: "",
+    confirmedAt: now
+  };
 }
 
 function parseIntegerInput(value: string | number | null | undefined) {
@@ -1019,6 +1272,12 @@ async function getMobileTransactions(db: D1Database, userId: string, limit = 20)
 }
 
 function getEscrowPreviewAddress(env: Env) {
+  const escrowAddress = env.ESCROW_ADDRESS?.trim();
+
+  if (escrowAddress) {
+    return escrowAddress;
+  }
+
   return `Escrow-${env.CHAIN_NAME || "sepolia"}-Preview`;
 }
 
@@ -1030,6 +1289,7 @@ function toAdvertiserDeposit(row: ChainTransactionRow, walletAddress: string) {
     status: row.status,
     walletAddress,
     txHash: row.tx_hash || "",
+    network: row.network || "",
     explorerUrl: row.explorer_url || "",
     note: row.note || "",
     createdAt: row.created_at,
@@ -1053,7 +1313,105 @@ function toAdvertiserDepositSummary(balance: BalanceRow | null | undefined) {
   };
 }
 
+async function syncPendingAdvertiserDeposits(db: D1Database, user: UserRow, env: Env) {
+  const now = new Date().toISOString();
+  const pendingResult = await db
+    .prepare(
+      `
+        SELECT *
+        FROM chain_transactions
+        WHERE user_id = ?
+          AND type = 'deposit'
+          AND status = 'pending'
+          AND tx_hash IS NOT NULL
+        ORDER BY created_at ASC
+        LIMIT 20
+      `
+    )
+    .bind(user.id)
+    .all<ChainTransactionRow>();
+
+  for (const transaction of pendingResult.results || []) {
+    const txHash = transaction.tx_hash || "";
+
+    if (!isTxHash(txHash)) {
+      continue;
+    }
+
+    const verification = await verifyDepositTransaction(env, txHash, transaction.amount, now);
+
+    if (verification.status === "pending") {
+      await db
+        .prepare(
+          `
+            UPDATE chain_transactions
+            SET note = ?,
+                explorer_url = ?,
+                error_message = ?,
+                updated_at = ?
+            WHERE id = ?
+              AND status = 'pending'
+          `
+        )
+        .bind(verification.note, verification.explorerUrl, verification.errorMessage, now, transaction.id)
+        .run();
+      continue;
+    }
+
+    const updateTransaction = db
+      .prepare(
+        `
+          UPDATE chain_transactions
+          SET status = ?,
+              explorer_url = ?,
+              block_number = ?,
+              note = ?,
+              error_message = ?,
+              updated_at = ?,
+              confirmed_at = ?
+          WHERE id = ?
+            AND status = 'pending'
+        `
+      )
+      .bind(
+        verification.status,
+        verification.explorerUrl,
+        verification.blockNumber,
+        verification.note,
+        verification.errorMessage,
+        now,
+        verification.confirmedAt,
+        transaction.id
+      );
+
+    if (verification.status !== "confirmed") {
+      await updateTransaction.run();
+      continue;
+    }
+
+    await db.batch([
+      db
+        .prepare(
+          `
+            INSERT INTO balances (
+              user_id, deposited_amount, available_amount, locked_amount,
+              reward_amount, withdrawable_amount, updated_at
+            ) VALUES (?, ?, ?, '0', '0', '0', ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+              deposited_amount = CAST(balances.deposited_amount AS REAL) + CAST(excluded.deposited_amount AS REAL),
+              available_amount = CAST(balances.available_amount AS REAL) + CAST(excluded.available_amount AS REAL),
+              updated_at = excluded.updated_at
+          `
+        )
+        .bind(user.id, transaction.amount, transaction.amount, now),
+      updateTransaction
+    ]);
+  }
+}
+
 async function getAdvertiserDepositData(db: D1Database, user: UserRow, env: Env) {
+  await syncPendingAdvertiserDeposits(db, user, env);
+
   const balance = await db
     .prepare(
       `
@@ -1634,22 +1992,158 @@ async function upsertCampaignMissionMetric(
     .run();
 }
 
+async function repairLocalAdvertiserDemoBudget(db: D1Database, advertiserUserId: string, now: string) {
+  const campaignsResult = await db
+    .prepare(
+      `
+        SELECT id, budget_amount, reserved_amount, spent_amount, status
+        FROM campaigns
+        WHERE advertiser_user_id = ?
+      `
+    )
+    .bind(advertiserUserId)
+    .all<Pick<CampaignRow, "id" | "budget_amount" | "reserved_amount" | "spent_amount" | "status">>();
+  const statements: D1PreparedStatement[] = [];
+  let reservedTotal = 0;
+
+  for (const campaign of campaignsResult.results || []) {
+    const status = normalizeCampaignStatus(campaign.status);
+    const reservedBudget = getCampaignReservedBudget(campaign.budget_amount, campaign.spent_amount, status);
+
+    reservedTotal += parseAmount(reservedBudget);
+
+    if (formatAmount(parseAmount(campaign.reserved_amount)) !== reservedBudget) {
+      statements.push(
+        db
+          .prepare(
+            `
+              UPDATE campaigns
+              SET reserved_amount = ?,
+                  updated_at = ?
+              WHERE id = ?
+                AND advertiser_user_id = ?
+            `
+          )
+          .bind(reservedBudget, now, campaign.id, advertiserUserId),
+        db
+          .prepare(
+            `
+              UPDATE missions
+              SET reserved_budget_amount = ?,
+                  status = ?,
+                  updated_at = ?
+              WHERE campaign_id = ?
+                AND advertiser_user_id = ?
+            `
+          )
+          .bind(reservedBudget, status, now, campaign.id, advertiserUserId)
+      );
+    }
+  }
+
+  const existingBalance = await db
+    .prepare(
+      `
+        SELECT deposited_amount, reward_amount, withdrawable_amount
+        FROM balances
+        WHERE user_id = ?
+        LIMIT 1
+      `
+    )
+    .bind(advertiserUserId)
+    .first<BalanceRow>();
+  const depositedAmount = formatAmount(Math.max(12500, parseAmount(existingBalance?.deposited_amount), reservedTotal));
+  const lockedAmount = formatAmount(reservedTotal);
+  const availableAmount = subtractAmount(depositedAmount, lockedAmount);
+
+  statements.push(
+    db
+      .prepare(
+        `
+          INSERT INTO balances (
+            user_id, deposited_amount, available_amount, locked_amount,
+            reward_amount, withdrawable_amount, updated_at
+          ) VALUES (?, ?, ?, ?, '0', '0', ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            deposited_amount = excluded.deposited_amount,
+            available_amount = excluded.available_amount,
+            locked_amount = excluded.locked_amount,
+            reward_amount = balances.reward_amount,
+            withdrawable_amount = balances.withdrawable_amount,
+            updated_at = excluded.updated_at
+        `
+      )
+      .bind(advertiserUserId, depositedAmount, availableAmount, lockedAmount, now)
+  );
+
+  if (statements.length > 0) {
+    await db.batch(statements);
+  }
+}
+
+async function ensureDevRoleUser(db: D1Database, role: UserRole, now: string) {
+  const profile = getDevUserProfile(role);
+  let user = await findUserByProvider(db, "google", profile.googleSub);
+
+  if (!user) {
+    user = await findUserByEmailAndRole(db, profile.email, role);
+  }
+
+  if (!user) {
+    const userId = crypto.randomUUID();
+
+    await createUserWithIdentity(db, {
+      id: userId,
+      role,
+      name: profile.name,
+      email: profile.email,
+      phone: profile.phone,
+      avatarUrl: "",
+      companyName: profile.companyName,
+      googleSub: profile.googleSub,
+      walletAddress: role === "student" ? DEV_STUDENT_WALLET_ADDRESS : undefined,
+      createdAt: now
+    });
+
+    user = await findUserById(db, userId);
+  }
+
+  if (!user) {
+    throw new Error("개발용 사용자를 불러오지 못했습니다.");
+  }
+
+  await ensureGoogleIdentity(db, user.id, profile.googleSub, profile.email, now);
+
+  if (role === "student") {
+    await deleteWalletIdentityByAddress(db, DEV_STUDENT_WALLET_ADDRESS);
+    await ensureWalletIdentity(db, user.id, DEV_STUDENT_WALLET_ADDRESS, now);
+    user = await findUserById(db, user.id);
+  }
+
+  if (!user) {
+    throw new Error("개발용 사용자를 불러오지 못했습니다.");
+  }
+
+  return user;
+}
+
 async function seedAdvertiserDemoCampaignsIfMissing(c: AppContext, advertiserUserId: string) {
   if (!isLocalDevelopmentRequest(c)) {
     return;
   }
 
   const db = requireDatabaseBinding(c.env);
+  const now = new Date().toISOString();
   const countRow = await db
     .prepare("SELECT COUNT(*) AS count FROM campaigns WHERE advertiser_user_id = ?")
     .bind(advertiserUserId)
     .first<{ count: number | string }>();
 
   if (Number(countRow?.count || 0) > 0) {
+    await repairLocalAdvertiserDemoBudget(db, advertiserUserId, now);
     return;
   }
 
-  const now = new Date().toISOString();
   const { startDate, endDate } = getDefaultCampaignDates();
   const seedCampaigns = [
     {
@@ -1708,6 +2202,7 @@ async function seedAdvertiserDemoCampaignsIfMissing(c: AppContext, advertiserUse
 
   for (const seedCampaign of seedCampaigns) {
     const campaignId = crypto.randomUUID();
+    const reservedBudget = getCampaignReservedBudget(seedCampaign.budget, seedCampaign.spent, seedCampaign.status);
 
     await db
       .prepare(
@@ -1715,7 +2210,7 @@ async function seedAdvertiserDemoCampaignsIfMissing(c: AppContext, advertiserUse
           INSERT INTO campaigns (
             id, advertiser_user_id, title, description, start_date, end_date,
             budget_amount, reserved_amount, spent_amount, status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, '0', ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `
       )
       .bind(
@@ -1726,6 +2221,7 @@ async function seedAdvertiserDemoCampaignsIfMissing(c: AppContext, advertiserUse
         startDate,
         endDate,
         seedCampaign.budget,
+        reservedBudget,
         seedCampaign.spent,
         seedCampaign.status,
         now,
@@ -1747,11 +2243,13 @@ async function seedAdvertiserDemoCampaignsIfMissing(c: AppContext, advertiserUse
         maxParticipants: seedCampaign.mission.maxParticipants
       },
       status: seedCampaign.status,
-      reservedBudget: "0",
+      reservedBudget,
       submissions: seedCampaign.submissions,
       updatedAt: now
     });
   }
+
+  await repairLocalAdvertiserDemoBudget(db, advertiserUserId, now);
 }
 
 async function completeGoogleSignIn(c: AppContext, profile: {
@@ -2211,36 +2709,92 @@ app.post("/api/advertiser/deposits", async (c) => {
     const now = new Date().toISOString();
     const amountText = formatAmount(amount);
     const transactionId = crypto.randomUUID();
-    const txHash = String(body.txHash || createLocalTxHash()).trim();
+    const submittedTxHash = String(body.txHash || "").trim();
 
-    await database.batch([
-      database
+    if (submittedTxHash && !isTxHash(submittedTxHash)) {
+      return c.json(failure("트랜잭션 해시 형식이 올바르지 않습니다."), 400);
+    }
+
+    if (submittedTxHash) {
+      const duplicate = await database
         .prepare(
           `
-            INSERT INTO balances (
-              user_id, deposited_amount, available_amount, locked_amount,
-              reward_amount, withdrawable_amount, updated_at
-            ) VALUES (?, ?, ?, '0', '0', '0', ?)
-            ON CONFLICT(user_id) DO UPDATE SET
-              deposited_amount = CAST(balances.deposited_amount AS REAL) + CAST(excluded.deposited_amount AS REAL),
-              available_amount = CAST(balances.available_amount AS REAL) + CAST(excluded.available_amount AS REAL),
-              updated_at = excluded.updated_at
+            SELECT id
+            FROM chain_transactions
+            WHERE tx_hash = ?
+            LIMIT 1
           `
         )
-        .bind(user.id, amountText, amountText, now),
-      database
-        .prepare(
-          `
-            INSERT INTO chain_transactions (
-              id, user_id, type, direction, asset_symbol, amount, status,
-              tx_hash, network, explorer_url, block_number,
-              related_entity_type, related_entity_id, note, error_message,
-              created_at, updated_at, confirmed_at
-            ) VALUES (?, ?, 'deposit', 'in', 'USDC', ?, 'confirmed', ?, ?, '', NULL, 'deposit', ?, '광고 예산 예치', '', ?, ?, ?)
-          `
-        )
-        .bind(transactionId, user.id, amountText, txHash, c.env.CHAIN_NAME || "sepolia", transactionId, now, now, now)
-    ]);
+        .bind(submittedTxHash)
+        .first<{ id: string }>();
+
+      if (duplicate) {
+        return c.json(failure("이미 등록된 트랜잭션 해시입니다."), 409);
+      }
+    }
+
+    const txHash = submittedTxHash || createLocalTxHash();
+    const localPreviewDeposit = !submittedTxHash;
+    const verification: DepositVerificationResult = localPreviewDeposit
+      ? {
+          status: "confirmed",
+          blockNumber: null,
+          explorerUrl: "",
+          note: "로컬 프리뷰 예치",
+          errorMessage: "",
+          confirmedAt: now
+        }
+      : await verifyDepositTransaction(c.env, txHash, amountText, now);
+    const insertTransaction = database
+      .prepare(
+        `
+          INSERT INTO chain_transactions (
+            id, user_id, type, direction, asset_symbol, amount, status,
+            tx_hash, network, explorer_url, block_number,
+            related_entity_type, related_entity_id, note, error_message,
+            created_at, updated_at, confirmed_at
+          ) VALUES (?, ?, 'deposit', 'in', ?, ?, ?, ?, ?, ?, ?, 'deposit', ?, ?, ?, ?, ?, ?)
+        `
+      )
+      .bind(
+        transactionId,
+        user.id,
+        c.env.STABLE_TOKEN_SYMBOL || "USDC",
+        amountText,
+        verification.status,
+        txHash,
+        localPreviewDeposit ? "offchain-local" : c.env.CHAIN_NAME || "sepolia",
+        verification.explorerUrl,
+        verification.blockNumber,
+        transactionId,
+        verification.note,
+        verification.errorMessage,
+        now,
+        now,
+        verification.confirmedAt
+      );
+
+    if (verification.status === "confirmed") {
+      await database.batch([
+        database
+          .prepare(
+            `
+              INSERT INTO balances (
+                user_id, deposited_amount, available_amount, locked_amount,
+                reward_amount, withdrawable_amount, updated_at
+              ) VALUES (?, ?, ?, '0', '0', '0', ?)
+              ON CONFLICT(user_id) DO UPDATE SET
+                deposited_amount = CAST(balances.deposited_amount AS REAL) + CAST(excluded.deposited_amount AS REAL),
+                available_amount = CAST(balances.available_amount AS REAL) + CAST(excluded.available_amount AS REAL),
+                updated_at = excluded.updated_at
+            `
+          )
+          .bind(user.id, amountText, amountText, now),
+        insertTransaction
+      ]);
+    } else {
+      await insertTransaction.run();
+    }
 
     const data = await getAdvertiserDepositData(database, user, c.env);
     const deposit = data.deposits.find((item) => item.id === transactionId) || null;
@@ -2627,6 +3181,23 @@ app.post("/api/mobile/rewards/withdrawals", async (c) => {
 
     const body = await c.req.json<{ amount?: number | string }>().catch(() => ({}));
     const database = requireDatabaseBinding(c.env);
+    const processingWithdrawal = await database
+      .prepare(
+        `
+          SELECT id
+          FROM withdrawals
+          WHERE student_user_id = ?
+            AND status = 'processing'
+          LIMIT 1
+        `
+      )
+      .bind(user.id)
+      .first<{ id: string }>();
+
+    if (processingWithdrawal) {
+      return c.json(failure("이미 처리중인 출금 요청이 있습니다."), 409);
+    }
+
     const rewardsResult = await database
       .prepare(
         `
@@ -2757,6 +3328,197 @@ app.post("/api/mobile/rewards/withdrawals", async (c) => {
   }
 });
 
+app.get("/api/dev/withdrawals", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("출금 정산 테스트는 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const withdrawalsResult = await database
+      .prepare(
+        `
+          SELECT
+            withdrawals.*,
+            users.name AS student_name,
+            users.email AS student_email,
+            users.phone AS student_phone
+          FROM withdrawals
+          JOIN users ON users.id = withdrawals.student_user_id
+          ORDER BY withdrawals.created_at DESC
+          LIMIT 80
+        `
+      )
+      .all<DevWithdrawalRow>();
+    const withdrawals = (withdrawalsResult.results || []).map(toDevWithdrawalDto);
+
+    return c.json(success({ withdrawals }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "출금 요청 목록을 불러오지 못했습니다."), 400);
+  }
+});
+
+app.post("/api/dev/withdrawals/demo", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("출금 정산 테스트는 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const body = await c.req.json<{ amount?: string | number; walletAddress?: string }>().catch(() => ({}));
+    const amount = parseAmount(parseCurrencyInput(body.amount ?? "12"));
+
+    if (amount <= 0) {
+      return c.json(failure("테스트 출금 금액은 0보다 커야 합니다."), 400);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const now = new Date().toISOString();
+    const walletAddress = normalizeWalletAddress(
+      body.walletAddress || "0xb1530000000000000000000000000000001996b5"
+    );
+    const studentProfile = {
+      googleSub: "dev-google-student",
+      name: "테스트 학생",
+      email: "dev.student@campus-reward-chain.local",
+      phone: "010-0000-0001"
+    };
+    const legacyStudent = await findUserByEmailAndRole(
+      database,
+      "dev.withdrawal.student@campus-reward-chain.local",
+      "student"
+    );
+
+    if (legacyStudent) {
+      await deleteUserTestData(database, legacyStudent.id);
+    }
+
+    let student = await findUserByProvider(database, "google", studentProfile.googleSub);
+
+    if (!student) {
+      student = await findUserByEmailAndRole(database, studentProfile.email, "student");
+    }
+
+    if (!student) {
+      const studentId = crypto.randomUUID();
+
+      await createUserWithIdentity(database, {
+        id: studentId,
+        role: "student",
+        name: studentProfile.name,
+        email: studentProfile.email,
+        phone: studentProfile.phone,
+        avatarUrl: "",
+        companyName: "",
+        googleSub: studentProfile.googleSub,
+        walletAddress,
+        createdAt: now
+      });
+
+      student = await findUserById(database, studentId);
+    }
+
+    if (!student) {
+      return c.json(failure("테스트 학생 계정을 생성하지 못했습니다."), 500);
+    }
+
+    await ensureGoogleIdentity(database, student.id, studentProfile.googleSub, studentProfile.email, now);
+    await deleteWalletIdentityByAddress(database, walletAddress);
+    await ensureWalletIdentity(database, student.id, walletAddress, now);
+
+    const existingWithdrawal = await database
+      .prepare(
+        `
+          SELECT
+            withdrawals.*,
+            users.name AS student_name,
+            users.email AS student_email,
+            users.phone AS student_phone
+          FROM withdrawals
+          JOIN users ON users.id = withdrawals.student_user_id
+          WHERE withdrawals.student_user_id = ?
+            AND withdrawals.status = 'processing'
+          ORDER BY withdrawals.created_at DESC
+          LIMIT 1
+        `
+      )
+      .bind(student.id)
+      .first<DevWithdrawalRow>();
+
+    if (existingWithdrawal) {
+      return c.json(success({ withdrawal: toDevWithdrawalDto(existingWithdrawal), created: false }));
+    }
+
+    const withdrawalId = crypto.randomUUID();
+    const transactionId = crypto.randomUUID();
+    const amountText = formatAmount(amount);
+
+    await database.batch([
+      database
+        .prepare(
+          `
+            INSERT INTO withdrawals (
+              id, student_user_id, wallet_address, amount,
+              status, tx_hash, explorer_url, note,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'processing', NULL, NULL, '개발용 테스트 출금 요청', ?, ?)
+          `
+        )
+        .bind(withdrawalId, student.id, walletAddress, amountText, now, now),
+      database
+        .prepare(
+          `
+            INSERT INTO balances (
+              user_id, deposited_amount, available_amount, locked_amount,
+              reward_amount, withdrawable_amount, updated_at
+            ) VALUES (?, '0', '0', '0', ?, '0', ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+              reward_amount = CASE
+                WHEN CAST(balances.reward_amount AS REAL) < CAST(excluded.reward_amount AS REAL)
+                  THEN excluded.reward_amount
+                ELSE balances.reward_amount
+              END,
+              withdrawable_amount = '0',
+              updated_at = excluded.updated_at
+          `
+        )
+        .bind(student.id, amountText, now),
+      database
+        .prepare(
+          `
+            INSERT INTO chain_transactions (
+              id, user_id, type, direction, asset_symbol, amount, status,
+              tx_hash, network, explorer_url, block_number,
+              related_entity_type, related_entity_id, note, error_message,
+              created_at, updated_at, confirmed_at
+            ) VALUES (?, ?, 'withdraw', 'out', 'USDC', ?, 'pending', NULL, 'offchain-local', '', NULL, 'withdrawal', ?, '개발용 테스트 출금 요청', '', ?, ?, NULL)
+          `
+        )
+        .bind(transactionId, student.id, amountText, withdrawalId, now, now)
+    ]);
+
+    const withdrawal = await database
+      .prepare(
+        `
+          SELECT
+            withdrawals.*,
+            users.name AS student_name,
+            users.email AS student_email,
+            users.phone AS student_phone
+          FROM withdrawals
+          JOIN users ON users.id = withdrawals.student_user_id
+          WHERE withdrawals.id = ?
+          LIMIT 1
+        `
+      )
+      .bind(withdrawalId)
+      .first<DevWithdrawalRow>();
+
+    return c.json(success({ withdrawal: withdrawal ? toDevWithdrawalDto(withdrawal) : null, created: true }));
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "테스트 출금 요청 생성에 실패했습니다."), 400);
+  }
+});
+
 app.patch("/api/dev/withdrawals/:withdrawalId", async (c) => {
   try {
     if (!isLocalDevelopmentRequest(c)) {
@@ -2787,7 +3549,13 @@ app.patch("/api/dev/withdrawals/:withdrawalId", async (c) => {
 
     const now = new Date().toISOString();
     const txHash = String(body.txHash || withdrawal.tx_hash || "").trim();
-    const explorerUrl = String(body.explorerUrl || withdrawal.explorer_url || "").trim();
+    const submittedExplorerUrl = String(body.explorerUrl || withdrawal.explorer_url || "").trim();
+    const explorerUrl = submittedExplorerUrl || (txHash ? getBlockExplorerTxUrl(c.env, txHash) : "");
+
+    if (txHash && !isTxHash(txHash)) {
+      return c.json(failure("트랜잭션 해시는 0x로 시작하는 64자리 hex 값이어야 합니다."), 400);
+    }
+
     const note =
       String(body.note || "").trim() ||
       (nextStatus === "sent" ? "출금 전송 완료" : "출금 전송 실패");
@@ -2872,29 +3640,75 @@ app.patch("/api/dev/withdrawals/:withdrawalId", async (c) => {
     await database.batch(statements);
 
     const nextWithdrawal = await database
-      .prepare("SELECT * FROM withdrawals WHERE id = ?")
+      .prepare(
+        `
+          SELECT
+            withdrawals.*,
+            users.name AS student_name,
+            users.email AS student_email,
+            users.phone AS student_phone
+          FROM withdrawals
+          JOIN users ON users.id = withdrawals.student_user_id
+          WHERE withdrawals.id = ?
+          LIMIT 1
+        `
+      )
       .bind(withdrawalId)
-      .first<WithdrawalRow>();
+      .first<DevWithdrawalRow>();
 
     return c.json(
       success({
-        withdrawal: nextWithdrawal
-          ? {
-              id: nextWithdrawal.id,
-              walletAddress: nextWithdrawal.wallet_address,
-              amount: parseAmount(nextWithdrawal.amount),
-              status: nextWithdrawal.status,
-              txHash: nextWithdrawal.tx_hash || "",
-              explorerUrl: nextWithdrawal.explorer_url || "",
-              note: nextWithdrawal.note || "",
-              createdAt: nextWithdrawal.created_at,
-              updatedAt: nextWithdrawal.updated_at
-            }
-          : null
+        withdrawal: nextWithdrawal ? toDevWithdrawalDto(nextWithdrawal) : null
       })
     );
   } catch (error) {
     return c.json(failure(error instanceof Error ? error.message : "출금 정산 처리에 실패했습니다."), 400);
+  }
+});
+
+app.post("/api/dev/demo/reset", async (c) => {
+  try {
+    if (!isLocalDevelopmentRequest(c)) {
+      return c.json(failure("시연 데이터 초기화는 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
+    }
+
+    const database = requireDatabaseBinding(c.env);
+    const usersToDelete = new Map<string, UserRow>();
+
+    for (const role of ["advertiser", "student"] as const) {
+      const profile = getDevUserProfile(role);
+      const byProvider = await findUserByProvider(database, "google", profile.googleSub);
+      const byEmail = await findUserByEmailAndRole(database, profile.email, role);
+
+      if (byProvider) {
+        usersToDelete.set(byProvider.id, byProvider);
+      }
+
+      if (byEmail) {
+        usersToDelete.set(byEmail.id, byEmail);
+      }
+    }
+
+    for (const user of usersToDelete.values()) {
+      await deleteUserTestData(database, user.id);
+    }
+
+    const now = new Date().toISOString();
+    const advertiser = await ensureDevRoleUser(database, "advertiser", now);
+    const student = await ensureDevRoleUser(database, "student", now);
+
+    await seedAdvertiserDemoCampaignsIfMissing(c, advertiser.id);
+    deleteCookie(c, SESSION_COOKIE_NAME, { path: "/" });
+
+    return c.json(
+      success({
+        removed: usersToDelete.size,
+        advertiser: toPublicUser(advertiser),
+        student: toPublicUser(student)
+      })
+    );
+  } catch (error) {
+    return c.json(failure(error instanceof Error ? error.message : "시연 데이터 초기화에 실패했습니다."), 400);
   }
 });
 
@@ -2908,54 +3722,11 @@ app.post("/api/dev/login", async (c) => {
     const role = body.role === "advertiser" ? "advertiser" : "student";
     const database = requireDatabaseBinding(c.env);
     const createdAt = new Date().toISOString();
-    const profile =
-      role === "advertiser"
-        ? {
-            googleSub: "dev-google-advertiser",
-            name: "광운대학교",
-            email: "dev.advertiser@campus-reward-chain.local",
-            phone: "010-0000-0002",
-            companyName: "광운대학교"
-          }
-        : {
-            googleSub: "dev-google-student",
-            name: "테스트 학생",
-            email: "dev.student@campus-reward-chain.local",
-            phone: "010-0000-0001",
-            companyName: ""
-          };
+    const profile = getDevUserProfile(role);
+    const user = await ensureDevRoleUser(database, role, createdAt);
 
-    let user = await findUserByProvider(database, "google", profile.googleSub);
-
-    if (!user) {
-      const matchedByEmail = await findUserByEmail(database, profile.email);
-
-      if (matchedByEmail) {
-        await ensureGoogleIdentity(database, matchedByEmail.id, profile.googleSub, profile.email, createdAt);
-        user = matchedByEmail;
-      }
-    }
-
-    if (!user) {
-      const userId = crypto.randomUUID();
-
-      await createUserWithIdentity(database, {
-        id: userId,
-        role,
-        name: profile.name,
-        email: profile.email,
-        phone: profile.phone,
-        avatarUrl: "",
-        companyName: profile.companyName,
-        googleSub: profile.googleSub,
-        createdAt
-      });
-
-      user = await findUserById(database, userId);
-    }
-
-    if (!user) {
-      return c.json(failure("개발용 사용자를 불러오지 못했습니다."), 500);
+    if (role === "advertiser") {
+      await seedAdvertiserDemoCampaignsIfMissing(c, user.id);
     }
 
     await touchIdentityLogin(database, "google", profile.googleSub, createdAt);

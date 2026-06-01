@@ -5,6 +5,8 @@ import type {
   AdvertiserSubmissionDto,
   AdvertiserSubmissionReviewPayload,
   AuthResult,
+  DevWithdrawalDto,
+  DevWithdrawalSettlementPayload,
   PendingRegistration,
   PublicConfig,
   PublicUser,
@@ -77,6 +79,12 @@ export function devLogin(role: "student" | "advertiser" = "student") {
   return apiRequest<{ user: PublicUser }>("/api/dev/login", {
     method: "POST",
     body: { role }
+  });
+}
+
+export function resetDemoData() {
+  return apiRequest<{ removed: number; advertiser: PublicUser; student: PublicUser }>("/api/dev/demo/reset", {
+    method: "POST"
   });
 }
 
@@ -213,14 +221,32 @@ export function getAdvertiserDeposits() {
   return apiRequest<AdvertiserDepositData>("/api/advertiser/deposits");
 }
 
-export function createAdvertiserDeposit(amount: string) {
+export function createAdvertiserDeposit(amount: string, txHash = "") {
   return apiRequest<AdvertiserDepositData & { deposit: AdvertiserDepositData["deposits"][number] | null }>(
     "/api/advertiser/deposits",
     {
       method: "POST",
-      body: { amount }
+      body: { amount, txHash }
     }
   );
+}
+
+export function listDevWithdrawals() {
+  return apiRequest<{ withdrawals: DevWithdrawalDto[] }>("/api/dev/withdrawals");
+}
+
+export function createDevWithdrawalDemo(amount = "12") {
+  return apiRequest<{ withdrawal: DevWithdrawalDto | null; created: boolean }>("/api/dev/withdrawals/demo", {
+    method: "POST",
+    body: { amount }
+  });
+}
+
+export function settleDevWithdrawal(withdrawalId: string, payload: DevWithdrawalSettlementPayload) {
+  return apiRequest<{ withdrawal: DevWithdrawalDto | null }>(`/api/dev/withdrawals/${encodeURIComponent(withdrawalId)}`, {
+    method: "PATCH",
+    body: payload
+  });
 }
 
 export function toPendingRegistration(result: Extract<AuthResult, { registrationRequired: true }>): PendingRegistration {

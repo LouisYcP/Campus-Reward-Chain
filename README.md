@@ -36,14 +36,12 @@
 
 ## Quick Start
 
-### Web/API 실행
+### 전체 개발 서버 실행
 
 ```bash
 nvm use
-npm install
-npm run dev:web
-npm run dev:mobile
-npm run dev:api
+npm ci
+npm run dev:all
 ```
 
 중요:
@@ -51,6 +49,33 @@ npm run dev:api
 - 전체 워크스페이스는 `Node 22.12+` 이상이 필요합니다.
 - `apps/api`는 D1 바인딩과 `.dev.vars`가 준비돼야 실제 인증이 동작합니다.
 - API 준비물은 [`apps/api/README.md`](apps/api/README.md)에 정리했습니다.
+- `npm run dev:all`은 API `8787`, 광고주 웹 `3100`, 모바일 Metro `8081`을 함께 실행합니다.
+- iPhone 테스트용 주소는 실행 시 Mac LAN IP 기준으로 자동 출력됩니다.
+
+실행 상태만 확인하려면:
+
+```bash
+npm run dev:health
+```
+
+개발 서버를 정리하려면:
+
+```bash
+npm run dev:stop
+```
+
+### 시연용 안정 워크스페이스
+
+현재 프로젝트 위치가 iCloud/문서 동기화 경로이거나 파일 읽기가 느리면 Expo/Wrangler가 매우 늦게 뜰 수 있습니다. 교수님 시연처럼 안정성이 더 중요할 때는 `/tmp`에 가벼운 데모 워크스페이스를 만들어 실행합니다.
+
+```bash
+npm run dev:demo:prepare -- --install
+cd /tmp/campus-reward-chain-demo
+npm run dev:all
+npm run dev:health
+```
+
+기본값은 GitHub `origin`의 현재 브랜치를 clone합니다. 커밋 전 로컬 변경까지 데모 워크스페이스에 복사해야 할 때만 `--working-tree`를 붙입니다.
 
 셋업 상태만 빠르게 확인하려면:
 
@@ -77,7 +102,7 @@ npm run prebuild:mobile:ios
 npm run ios:mobile
 ```
 
-로컬 iPhone에서 API가 `127.0.0.1`로 붙지 않으면 `EXPO_PUBLIC_API_BASE_URL=http://Mac의-LAN-IP:8787` 형태로 지정합니다.
+로컬 iPhone에서 API가 `127.0.0.1`로 붙지 않으면 `EXPO_PUBLIC_API_BASE_URL=http://Mac의-LAN-IP:8787` 형태로 지정합니다. `npm run dev:all`은 이 값을 자동으로 계산해서 Expo에 전달합니다.
 
 ## Authentication Flow
 
@@ -110,6 +135,7 @@ npm run ios:mobile
 
 - 환경변수 템플릿: [`.env.example`](.env.example)
 - API 로컬 개발 변수 예시: [`apps/api/.dev.vars.example`](apps/api/.dev.vars.example)
+- 모바일 로컬 개발 변수 예시: [`apps/mobile/.env.example`](apps/mobile/.env.example)
 - 지갑 로그인/테스트넷 설계: [`docs/wallet-auth-testnet-spec.md`](docs/wallet-auth-testnet-spec.md)
 - 아키텍처 메모: [`docs/replatform-architecture.md`](docs/replatform-architecture.md)
 

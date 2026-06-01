@@ -6,15 +6,16 @@ import type { AdvertiserCampaignItem } from "../model/dashboard";
 import {
   filterCampaigns,
   filterSubmissions,
+  getCampaignStatusActions,
   getCampaignStatusLabel,
   getMissionSubmissionTypeLabel,
   getSubmissionFilterLabel,
   getSubmissionStatusLabel,
   getSubmissionStatusTone,
-  getStatusControlLabel,
   getStatusFilterLabel,
   statusFilters,
   submissionStatusFilters,
+  type CampaignStatus,
   type CampaignModalMode,
   type SubmissionStatusFilter,
   type StatusFilter
@@ -32,9 +33,9 @@ type AdvertiserManagingPageProps = {
   submissions: AdvertiserSubmissionDto[];
   submissionsLoading: boolean;
   onCreateCampaign: (campaign: Omit<AdvertiserCampaignItem, "id">) => Promise<void>;
+  onChangeCampaignStatus: (campaign: AdvertiserCampaignItem, status: CampaignStatus) => Promise<void>;
   onReviewSubmission: (id: string, payload: AdvertiserSubmissionReviewPayload) => Promise<void>;
   onUpdateCampaign: (id: string, campaign: Omit<AdvertiserCampaignItem, "id">) => Promise<void>;
-  onToggleCampaignStatus: (campaign: AdvertiserCampaignItem) => Promise<void>;
   onRefreshCampaigns: () => Promise<void>;
   onRefreshSubmissions: () => Promise<void>;
 };
@@ -50,9 +51,9 @@ export function AdvertiserManagingPage({
   submissions,
   submissionsLoading,
   onCreateCampaign,
+  onChangeCampaignStatus,
   onReviewSubmission,
   onUpdateCampaign,
-  onToggleCampaignStatus,
   onRefreshCampaigns,
   onRefreshSubmissions
 }: AdvertiserManagingPageProps) {
@@ -224,15 +225,22 @@ export function AdvertiserManagingPage({
                     <Icon name="edit" />
                     수정
                   </button>
-                  <button
-                    className="advdash-secondary-button"
-                    type="button"
-                    onClick={() => void onToggleCampaignStatus(campaign)}
-                    disabled={busyCampaignId === campaign.id}
-                  >
-                    <Icon name="pause" />
-                    {busyCampaignId === campaign.id && busyAction === "status" ? "처리 중..." : getStatusControlLabel(campaign.status)}
-                  </button>
+                  {getCampaignStatusActions(campaign.status).map((action) => (
+                    <button
+                      key={action.status}
+                      className={
+                        action.tone === "danger"
+                          ? "advdash-secondary-button advdash-danger-button"
+                          : "advdash-secondary-button"
+                      }
+                      type="button"
+                      onClick={() => void onChangeCampaignStatus(campaign, action.status)}
+                      disabled={busyCampaignId === campaign.id}
+                    >
+                      <Icon name={action.icon} />
+                      {busyCampaignId === campaign.id && busyAction === "status" ? "처리 중..." : action.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </article>

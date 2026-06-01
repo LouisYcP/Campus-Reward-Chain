@@ -1125,6 +1125,16 @@ button {
   transform: none;
 }
 
+.advdash-danger-button {
+  border-color: rgba(217, 80, 80, 0.22);
+  color: #b93535;
+}
+
+.advdash-danger-button:hover {
+  border-color: rgba(217, 80, 80, 0.34);
+  box-shadow: 0 12px 26px rgba(217, 80, 80, 0.12);
+}
+
 .advdash-logout-button {
   display: inline-flex;
   align-items: center;
@@ -1998,6 +2008,123 @@ button {
   padding: 9px 14px;
 }
 
+.advdash-withdrawal-panel {
+  gap: 12px;
+}
+
+.advdash-chain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.advdash-chain-item {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid rgba(23, 20, 47, 0.08);
+  border-radius: 14px;
+  background: rgba(248, 250, 255, 0.78);
+}
+
+.advdash-chain-item .advdash-status-tag {
+  width: max-content;
+}
+
+.advdash-chain-item strong {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1.32;
+}
+
+.advdash-chain-item p:not(.advdash-account-wallet-label) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 760;
+  line-height: 1.45;
+}
+
+.advdash-withdrawal-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.advdash-withdrawal-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.78fr);
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid rgba(23, 20, 47, 0.08);
+  border-radius: 14px;
+  background: rgba(248, 250, 255, 0.78);
+}
+
+.advdash-withdrawal-main,
+.advdash-withdrawal-settlement {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 10px;
+}
+
+.advdash-withdrawal-settlement {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.advdash-withdrawal-heading,
+.advdash-withdrawal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.advdash-withdrawal-heading strong {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.advdash-withdrawal-heading span:not(.advdash-status-tag),
+.advdash-withdrawal-summary span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.advdash-withdrawal-summary strong {
+  color: var(--accent);
+  font-size: 1.06rem;
+  font-weight: 900;
+}
+
+.advdash-withdrawal-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 760;
+  line-height: 1.45;
+}
+
+.advdash-withdrawal-link {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 850;
+}
+
+.advdash-withdrawal-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+}
+
 .advdash-inline-alert {
   margin: 12px 0 0;
   padding: 12px 14px;
@@ -2007,6 +2134,18 @@ button {
   color: #9a3a3a;
   font-size: 0.9rem;
   font-weight: 800;
+}
+
+.advdash-inline-hint {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(90, 78, 209, 0.14);
+  border-radius: 12px;
+  background: rgba(236, 232, 255, 0.62);
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 780;
+  line-height: 1.45;
 }
 
 .advdash-inline-alert-form {
@@ -2552,7 +2691,7 @@ button {
 
 .advdash-deposit-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
 }
 
@@ -2579,6 +2718,35 @@ button {
   letter-spacing: 0;
   line-height: 1.25;
   overflow-wrap: anywhere;
+}
+
+.advdash-deposit-mode-note {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  border: 1px solid rgba(91, 75, 218, 0.12);
+  border-radius: 14px;
+  background: rgba(248, 248, 255, 0.72);
+  padding: 12px 14px;
+}
+
+.advdash-deposit-mode-note strong {
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.advdash-deposit-mode-note span {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 720;
+  line-height: 1.45;
+}
+
+.advdash-deposit-mode-note-real {
+  border-color: rgba(43, 165, 122, 0.22);
+  background: rgba(230, 250, 242, 0.58);
 }
 
 .advdash-deposit-amount-field {
@@ -2633,6 +2801,40 @@ button {
 
 .advdash-deposit-message {
   margin-top: 12px;
+}
+
+.advdash-history-body {
+  min-width: 0;
+}
+
+.advdash-deposit-tx-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 5px;
+}
+
+.advdash-deposit-tx-row a,
+.advdash-text-button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 850;
+  line-height: 1.2;
+  padding: 0;
+  text-decoration: none;
+}
+
+.advdash-text-button {
+  cursor: pointer;
+}
+
+.advdash-deposit-tx-row a:hover,
+.advdash-text-button:hover {
+  text-decoration: underline;
 }
 
 .advdash-history-meta {
@@ -3687,6 +3889,11 @@ button {
   }
 
   .advdash-review-item {
+    grid-template-columns: 1fr;
+  }
+
+  .advdash-withdrawal-item,
+  .advdash-withdrawal-settlement {
     grid-template-columns: 1fr;
   }
 
@@ -5162,6 +5369,10 @@ button {
 }
 
 @media (max-width: 768px) {
+  .advdash-chain-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .student-app-shell {
     width: 100%;
     height: 100dvh;
@@ -5183,6 +5394,10 @@ button {
 }
 
 @media (max-width: 380px) {
+  .advdash-chain-grid {
+    grid-template-columns: 1fr;
+  }
+
   .student-app-header {
     grid-template-columns: 42px minmax(0, 1fr) auto;
     gap: 9px;

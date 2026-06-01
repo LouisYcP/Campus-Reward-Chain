@@ -61,9 +61,9 @@ export function AdvertiserDashboard({
         submissions={campaignManager.reviewSubmissions}
         submissionsLoading={campaignManager.submissionsLoading}
         onCreateCampaign={campaignManager.createCampaign}
+        onChangeCampaignStatus={campaignManager.changeCampaignStatus}
         onReviewSubmission={campaignManager.reviewSubmission}
         onUpdateCampaign={campaignManager.updateCampaign}
-        onToggleCampaignStatus={campaignManager.toggleCampaignStatus}
         onRefreshCampaigns={campaignManager.loadCampaigns}
         onRefreshSubmissions={campaignManager.loadReviewSubmissions}
       />
@@ -81,6 +81,7 @@ export function AdvertiserDashboard({
     page = (
       <AdvertiserSettingsPage
         currentUser={currentUser}
+        config={config}
         busyAction={busyAction}
         onWalletLink={onWalletLink}
         onWalletUnlink={onWalletUnlink}

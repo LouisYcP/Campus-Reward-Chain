@@ -10,8 +10,8 @@ type ApiRequestInit = Omit<RequestInit, "body"> & {
   body?: unknown;
 };
 
-const FALLBACK_API_BASE_URL = "http://192.168.219.120:8787";
-const FALLBACK_WEB_BASE_URL = "http://192.168.219.120:3100";
+const FALLBACK_API_BASE_URL = "http://127.0.0.1:8787";
+const FALLBACK_WEB_BASE_URL = "http://127.0.0.1:3100";
 const REQUEST_TIMEOUT_MS = 4500;
 
 export function getApiBaseUrl() {
@@ -186,7 +186,7 @@ export function resetRegistrationTestData(input: { email?: string; walletAddress
 }
 
 export function resetMobileStudentTestData() {
-  return apiRequest<{ removed: number }>("/api/dev/mobile/reset-students", {
+  return apiRequest<{ removed: number }>("/api/dev/demo/reset", {
     method: "POST"
   });
 }

@@ -5,6 +5,7 @@ export type CampaignStatus = AdvertiserCampaignItem["status"];
 export type StatusFilter = CampaignStatus | "all";
 export type SubmissionStatusFilter = AdvertiserSubmissionDto["status"] | "all";
 export type CampaignModalMode = "create" | "edit" | "detail";
+export type MissionTemplateKey = "visit" | "survey" | "sns" | "booth";
 
 export type CampaignFormState = {
   title: string;
@@ -40,6 +41,68 @@ export const submissionStatusFilters: Array<{ value: SubmissionStatusFilter; lab
   { value: "approved", label: "승인" },
   { value: "rejected", label: "반려" },
   { value: "rewarded", label: "지급 완료" }
+];
+
+export const missionConditionTemplates: Array<{
+  key: MissionTemplateKey;
+  label: string;
+  title: string;
+  description: string;
+  conditionText: string;
+  verificationGuide: string;
+  steps: string[];
+  reward: string;
+  submissionType: AdvertiserCampaignItem["mission"]["submissionType"];
+  maxParticipants: number;
+}> = [
+  {
+    key: "visit",
+    label: "방문 인증",
+    title: "매장 방문 인증 미션",
+    description: "지정 장소에 방문해 구매 또는 체험을 완료하고 인증 자료를 제출합니다.",
+    conditionText: "광고주가 지정한 장소에서 정해진 메뉴나 상품을 구매하고 당일 인증 자료를 제출해야 합니다.",
+    verificationGuide: "영수증 또는 현장 사진",
+    steps: ["지정 장소 방문", "메뉴 또는 상품 구매", "영수증 또는 현장 사진 제출"],
+    reward: "8 USDC",
+    submissionType: "image",
+    maxParticipants: 300
+  },
+  {
+    key: "survey",
+    label: "설문 참여",
+    title: "프로모션 설문 미션",
+    description: "프로모션 내용을 확인한 뒤 설문을 끝까지 작성하고 완료 화면을 제출합니다.",
+    conditionText: "프로모션 안내를 확인하고 모든 설문 문항에 응답한 뒤 완료 화면을 인증해야 합니다.",
+    verificationGuide: "설문 완료 화면",
+    steps: ["프로모션 안내 확인", "설문 응답", "완료 화면 제출"],
+    reward: "5 USDC",
+    submissionType: "text",
+    maxParticipants: 500
+  },
+  {
+    key: "sns",
+    label: "SNS 리뷰",
+    title: "SNS 리뷰 인증 미션",
+    description: "브랜드 콘텐츠를 확인하고 개인 SNS에 공개 리뷰를 업로드한 뒤 링크를 제출합니다.",
+    conditionText: "필수 해시태그와 브랜드명을 포함한 공개 게시물을 작성하고 게시물 링크를 제출해야 합니다.",
+    verificationGuide: "공개 게시물 링크",
+    steps: ["콘텐츠 확인", "SNS 공개 리뷰 작성", "게시물 링크 제출"],
+    reward: "12 USDC",
+    submissionType: "mixed",
+    maxParticipants: 200
+  },
+  {
+    key: "booth",
+    label: "부스 체크인",
+    title: "캠퍼스 부스 체크인 미션",
+    description: "캠퍼스 현장 부스에 방문해 QR 체크인 또는 짧은 후기를 제출합니다.",
+    conditionText: "지정된 캠퍼스 부스에서 QR 체크인을 완료하고 현장 인증 또는 짧은 후기를 제출해야 합니다.",
+    verificationGuide: "QR 체크인 화면 또는 부스 사진",
+    steps: ["부스 방문", "QR 체크인", "현장 인증 또는 후기 제출"],
+    reward: "6 USDC",
+    submissionType: "mixed",
+    maxParticipants: 400
+  }
 ];
 
 export const emptyCampaignForm: CampaignFormState = {
@@ -82,24 +145,34 @@ export function getStatusFilterLabel(statusFilter: StatusFilter) {
   return statusFilter === "all" ? "상태 필터" : getCampaignStatusLabel(statusFilter);
 }
 
-export function getStatusControlLabel(status: CampaignStatus) {
+export function getCampaignStatusActions(status: CampaignStatus): Array<{
+  status: CampaignStatus;
+  label: string;
+  tone: "normal" | "danger";
+  icon: "pause" | "play" | "stop";
+}> {
   if (status === "active") {
-    return "중단";
+    return [
+      { status: "paused", label: "중단", tone: "normal", icon: "pause" },
+      { status: "ended", label: "종료", tone: "danger", icon: "stop" }
+    ];
   }
 
   if (status === "paused") {
-    return "재개";
+    return [
+      { status: "active", label: "재개", tone: "normal", icon: "play" },
+      { status: "ended", label: "종료", tone: "danger", icon: "stop" }
+    ];
   }
 
   if (status === "ended") {
-    return "재진행";
+    return [{ status: "active", label: "재진행", tone: "normal", icon: "play" }];
   }
 
-  return "시작";
-}
-
-export function getNextCampaignStatus(status: CampaignStatus): CampaignStatus {
-  return status === "active" ? "paused" : "active";
+  return [
+    { status: "active", label: "시작", tone: "normal", icon: "play" },
+    { status: "ended", label: "종료", tone: "danger", icon: "stop" }
+  ];
 }
 
 export function getMissionSubmissionTypeLabel(type: AdvertiserCampaignItem["mission"]["submissionType"]) {

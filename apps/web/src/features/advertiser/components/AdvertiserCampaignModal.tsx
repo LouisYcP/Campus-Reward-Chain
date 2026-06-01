@@ -9,9 +9,11 @@ import {
   getMissionSubmissionTypeLabel,
   getSubmissionStatusLabel,
   getSubmissionStatusTone,
+  missionConditionTemplates,
   toCampaignPayload,
   type CampaignFormState,
-  type CampaignModalMode
+  type CampaignModalMode,
+  type MissionTemplateKey
 } from "../model/campaign-management";
 
 type AdvertiserCampaignModalProps = {
@@ -61,9 +63,24 @@ export function AdvertiserCampaignModal({
   const [form, setForm] = useState<CampaignFormState>(() => (campaign ? createFormFromCampaign(campaign) : emptyCampaignForm));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [selectedTemplate, setSelectedTemplate] = useState<MissionTemplateKey | "">("");
   const estimatedReserve = parseCurrency(form.missionReward) * (Number.parseInt(form.missionMaxParticipants, 10) || 0);
   const budgetAmount = parseCurrency(form.budget);
+  const rewardAmount = parseCurrency(form.missionReward);
+  const maxParticipants = Number.parseInt(form.missionMaxParticipants, 10) || 0;
   const reserveWarning = budgetAmount > 0 && estimatedReserve > budgetAmount;
+  const dateRangeInvalid = Boolean(form.startDate && form.endDate && form.startDate > form.endDate);
+  const rewardInvalid = rewardAmount <= 0;
+  const maxParticipantsInvalid = maxParticipants <= 0;
+  const validationMessage = dateRangeInvalid
+    ? "종료일은 시작일보다 빠를 수 없습니다."
+    : rewardInvalid
+      ? "1인 보상은 0보다 커야 합니다."
+      : maxParticipantsInvalid
+        ? "참여 정원은 1명 이상이어야 합니다."
+        : reserveWarning
+          ? "최대 지급 예정 금액이 광고 예산을 초과합니다."
+          : "";
   const campaignSubmissions = campaign
     ? submissions.filter((submission) => submission.campaign.id === campaign.id)
     : [];
@@ -96,6 +113,7 @@ export function AdvertiserCampaignModal({
   useEffect(() => {
     setForm(campaign ? createFormFromCampaign(campaign) : emptyCampaignForm);
     setSubmitError("");
+    setSelectedTemplate("");
   }, [campaign, mode]);
 
   function handleFormChange(event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
@@ -107,8 +125,41 @@ export function AdvertiserCampaignModal({
     }));
   }
 
+  function handleTemplateChange(event: ChangeEvent<HTMLSelectElement>) {
+    const key = event.target.value as MissionTemplateKey | "";
+    const template = missionConditionTemplates.find((item) => item.key === key);
+
+    setSelectedTemplate(key);
+
+    if (!template) {
+      return;
+    }
+
+    setForm((current) => ({
+      ...current,
+      budget:
+        parseCurrency(current.budget) >= parseCurrency(template.reward) * template.maxParticipants
+          ? current.budget
+          : formatCurrency(parseCurrency(template.reward) * template.maxParticipants),
+      missionTitle: current.missionTitle.trim() || template.title,
+      missionDescription: template.description,
+      missionConditionText: template.conditionText,
+      missionVerificationGuide: template.verificationGuide,
+      missionSteps: template.steps.join("\n"),
+      missionReward: template.reward,
+      missionSubmissionType: template.submissionType,
+      missionMaxParticipants: String(template.maxParticipants)
+    }));
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (validationMessage) {
+      setSubmitError(validationMessage);
+      return;
+    }
+
     const payload = toCampaignPayload(form);
 
     setIsSubmitting(true);
@@ -347,6 +398,17 @@ export function AdvertiserCampaignModal({
               <span>모바일 노출 정보</span>
             </div>
             <label className="advdash-form-field advdash-form-field-full">
+              <span>미션 조건 템플릿</span>
+              <select value={selectedTemplate} onChange={handleTemplateChange} disabled={isSubmitting}>
+                <option value="">직접 입력</option>
+                {missionConditionTemplates.map((template) => (
+                  <option key={template.key} value={template.key}>
+                    {template.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="advdash-form-field advdash-form-field-full">
               <span>미션명</span>
               <input
                 name="missionTitle"
@@ -436,11 +498,12 @@ export function AdvertiserCampaignModal({
                 <strong>{formatDate(form.startDate)} - {formatDate(form.endDate)}</strong>
               </div>
             </div>
+            {validationMessage ? <p className="advdash-inline-alert advdash-inline-alert-form">{validationMessage}</p> : null}
             <div className="advdash-modal-actions">
               <button className="advdash-secondary-button" type="button" onClick={onClose} disabled={isSubmitting}>
                 취소
               </button>
-              <button className="primary-button advdash-primary-inline-button" type="submit" disabled={isSubmitting}>
+              <button className="primary-button advdash-primary-inline-button" type="submit" disabled={isSubmitting || Boolean(validationMessage)}>
                 {isSubmitting ? "저장 중..." : mode === "create" ? "광고 생성" : "수정 저장"}
               </button>
             </div>

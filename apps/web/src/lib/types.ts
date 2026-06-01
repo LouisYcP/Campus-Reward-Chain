@@ -16,7 +16,11 @@ export type PublicConfig = {
     name: string;
     id: number;
     mode: string;
+    blockExplorerUrl: string;
     tokenSymbol: string;
+    tokenDecimals: number;
+    escrowAddress: string;
+    tokenAddress: string;
   };
   setup: {
     databaseReady: boolean;
@@ -165,6 +169,7 @@ export type AdvertiserDepositDto = {
   status: "pending" | "confirmed" | "failed";
   walletAddress: string;
   txHash: string;
+  network: string;
   explorerUrl: string;
   note: string;
   createdAt: string;
@@ -184,4 +189,32 @@ export type AdvertiserDepositData = {
   walletAddress: string;
   escrowAddress: string;
   deposits: AdvertiserDepositDto[];
+};
+
+export type DevWithdrawalStatus = "processing" | "sent" | "failed";
+
+export type DevWithdrawalDto = {
+  id: string;
+  student: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+  };
+  walletAddress: string;
+  amount: number;
+  status: DevWithdrawalStatus;
+  txHash: string;
+  explorerUrl: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DevWithdrawalSettlementPayload = {
+  status: Extract<DevWithdrawalStatus, "sent" | "failed">;
+  txHash?: string;
+  explorerUrl?: string;
+  note?: string;
+  errorMessage?: string;
 };

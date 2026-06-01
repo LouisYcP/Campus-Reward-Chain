@@ -10,6 +10,11 @@
   ],
   "scripts": {
     "start": "npm run dev:web",
+    "dev:all": "node scripts/dev-all.mjs",
+    "dev:health": "node scripts/dev-health.mjs",
+    "dev:demo:flow": "node scripts/dev-demo-flow.mjs",
+    "dev:stop": "node scripts/stop-dev.mjs",
+    "dev:demo:prepare": "node scripts/prepare-demo-workspace.mjs",
     "dev:web": "npm run dev --workspace @crc/web",
     "dev:mobile": "npm run start --workspace @crc/mobile",
     "ios:mobile": "npm run ios --workspace @crc/mobile",

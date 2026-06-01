@@ -4,6 +4,61 @@ export function encodePersonalSignMessage(message: string) {
     .join("")}`;
 }
 
+export function isEvmAddress(value: string) {
+  return /^0x[a-fA-F0-9]{40}$/.test(value.trim());
+}
+
+function normalizeEvmAddress(value: string) {
+  const normalized = value.trim();
+
+  if (!isEvmAddress(normalized)) {
+    throw new Error("유효한 EVM 주소가 아닙니다.");
+  }
+
+  return normalized;
+}
+
+function toChainIdHex(chainId: number) {
+  return `0x${chainId.toString(16)}`;
+}
+
+function parseTokenUnits(value: string, decimals: number) {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new Error("토큰 decimals 설정이 올바르지 않습니다.");
+  }
+
+  const normalized = value.replace(/,/g, "").trim();
+
+  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+    throw new Error("전송 금액을 숫자로 입력해 주세요.");
+  }
+
+  const [wholePart, fractionPart = ""] = normalized.split(".");
+
+  if (fractionPart.length > decimals) {
+    throw new Error(`소수점은 최대 ${decimals}자리까지 입력할 수 있습니다.`);
+  }
+
+  const base = 10n ** BigInt(decimals);
+  const whole = BigInt(wholePart || "0") * base;
+  const fraction = BigInt((fractionPart + "0".repeat(decimals)).slice(0, decimals) || "0");
+  const units = whole + fraction;
+
+  if (units <= 0n) {
+    throw new Error("전송 금액을 입력해 주세요.");
+  }
+
+  return units;
+}
+
+function encodeErc20TransferData(to: string, amountUnits: bigint) {
+  const transferSelector = "a9059cbb";
+  const addressParam = normalizeEvmAddress(to).slice(2).padStart(64, "0");
+  const amountParam = amountUnits.toString(16).padStart(64, "0");
+
+  return `0x${transferSelector}${addressParam}${amountParam}`;
+}
+
 function isMetaMaskProvider(provider: EthereumProvider | null | undefined) {
   if (!provider?.isMetaMask) {
     return false;
@@ -145,4 +200,66 @@ export async function signWalletMessage(walletAddress: string, message: string) 
     method: "personal_sign",
     params: [encodePersonalSignMessage(message), walletAddress]
   })) as string;
+}
+
+export async function switchMetaMaskChain(chainId: number) {
+  const provider = await requireMetaMaskProvider();
+  const nextChainId = toChainIdHex(chainId);
+  const currentChainId = (await provider.request({ method: "eth_chainId" })) as string;
+
+  if (currentChainId?.toLowerCase() === nextChainId.toLowerCase()) {
+    return;
+  }
+
+  try {
+    await provider.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: nextChainId }]
+    });
+  } catch (error) {
+    const providerError = error as { code?: number; message?: string };
+
+    if (providerError.code === 4902) {
+      throw new Error("MetaMask에 해당 네트워크가 없습니다. 네트워크를 먼저 추가한 뒤 다시 시도해 주세요.");
+    }
+
+    throw error;
+  }
+}
+
+export async function sendErc20Transfer(input: {
+  amount: string;
+  chainId: number;
+  decimals: number;
+  from?: string;
+  to: string;
+  tokenAddress: string;
+}) {
+  const provider = await requireMetaMaskProvider();
+  const [account] = (await provider.request({ method: "eth_requestAccounts" })) as string[];
+
+  if (!account) {
+    throw new Error("MetaMask 계정을 연결해 주세요.");
+  }
+
+  if (input.from && account.toLowerCase() !== input.from.toLowerCase()) {
+    throw new Error("연결된 MetaMask 계정이 광고주 지갑 주소와 다릅니다.");
+  }
+
+  await switchMetaMaskChain(input.chainId);
+
+  const amountUnits = parseTokenUnits(input.amount, input.decimals);
+  const txHash = (await provider.request({
+    method: "eth_sendTransaction",
+    params: [
+      {
+        from: account,
+        to: normalizeEvmAddress(input.tokenAddress),
+        data: encodeErc20TransferData(input.to, amountUnits),
+        value: "0x0"
+      }
+    ]
+  })) as string;
+
+  return txHash;
 }
