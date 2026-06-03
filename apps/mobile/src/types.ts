@@ -31,9 +31,6 @@ export type PublicConfig = {
     id: number;
     mode: string;
     tokenSymbol: string;
-    tokenDecimals: number;
-    escrowAddress: string;
-    tokenAddress: string;
   };
   setup: {
     databaseReady: boolean;
@@ -75,6 +72,7 @@ export type RegisterPayload = {
 
 export type MissionCategory = "방문" | "SNS" | "설문";
 export type MissionStatus = "available" | "active" | "submitted" | "approved" | "rejected";
+export type MissionSubmissionType = "image" | "text" | "mixed";
 
 export type MobileMission = {
   id: string;
@@ -90,6 +88,8 @@ export type MobileMission = {
   participants: number;
   proof: string;
   description: string;
+  conditionText: string;
+  submissionType: MissionSubmissionType;
   status: MissionStatus;
   steps: string[];
   participation: {

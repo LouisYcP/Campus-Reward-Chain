@@ -22,6 +22,7 @@ import {
   devLoginStudent,
   getApiBaseUrl,
   getCurrentStudent,
+  getRecommendedMissions,
   getStudentMission,
   getStudentRewards,
   getWebBaseUrl,
@@ -38,7 +39,7 @@ import {
   verifyGoogleAccessToken,
   verifyMobileWalletSignature
 } from "./src/api";
-import { activities, missions } from "./src/sampleData";
+import { activities } from "./src/sampleData";
 import type { MissionCategory, MissionStatus, MobileMission, MobileRewards, PendingRegistration, PublicConfig, PublicUser } from "./src/types";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -77,10 +78,7 @@ const fallbackConfig: PublicConfig = {
     name: "Sepolia",
     id: 11155111,
     mode: "testnet",
-    tokenSymbol: "USDC",
-    tokenDecimals: 6,
-    escrowAddress: "",
-    tokenAddress: ""
+    tokenSymbol: "USDC"
   },
   setup: {
     databaseReady: true,
@@ -98,6 +96,7 @@ type RegisterForm = {
 type AppTab = "home" | "missions" | "rewards" | "profile";
 type MissionFilter = "전체" | MissionCategory;
 type MissionRecord = MobileMission;
+type WithdrawalRecord = MobileRewards["withdrawals"][number];
 type WalletCallbackPayload = {
   walletAddress: string;
   nonce: string;
@@ -433,21 +432,6 @@ function formatReward(amount: number, tokenSymbol: string) {
   return `${amount} ${tokenSymbol}`;
 }
 
-function formatAmountInput(amount: number) {
-  if (!Number.isFinite(amount)) {
-    return "";
-  }
-
-  return Number.isInteger(amount) ? String(amount) : amount.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
-}
-
-function sanitizeAmountInput(value: string) {
-  const normalized = value.replace(/,/g, "").replace(/[^\d.]/g, "");
-  const [wholePart, ...fractionParts] = normalized.split(".");
-
-  return fractionParts.length ? `${wholePart}.${fractionParts.join("")}` : wholePart;
-}
-
 function completionRatio(mission: MissionRecord) {
   if (!mission.capacity) {
     return 0;
@@ -464,11 +448,35 @@ function getCapacityLabel(mission: MissionRecord) {
   return `${mission.participants}/${mission.capacity}명`;
 }
 
-function getMissionActionLabel(mission: MissionRecord, busy: string | null) {
-  if (busy === `detail:${mission.id}`) {
-    return "미션 확인중";
+function getMissionConditionText(mission: MissionRecord) {
+  return mission.conditionText || mission.description;
+}
+
+function getMissionSubmissionTypeLabel(type: MissionRecord["submissionType"]) {
+  if (type === "image") {
+    return "사진/영수증";
   }
 
+  if (type === "text") {
+    return "텍스트/설문";
+  }
+
+  return "SNS 링크/복합";
+}
+
+function getProofPlaceholder(mission: MissionRecord) {
+  if (mission.submissionType === "image") {
+    return "영수증, 사진 설명 또는 이미지 링크를 입력하세요.";
+  }
+
+  if (mission.submissionType === "text") {
+    return "설문 완료 내용이나 인증 문구를 입력하세요.";
+  }
+
+  return "게시물 링크와 인증 내용을 함께 입력하세요.";
+}
+
+function getMissionActionLabel(mission: MissionRecord, busy: string | null) {
   if (busy === `join:${mission.id}`) {
     return "참여 처리중";
   }
@@ -524,7 +532,7 @@ function getTransactionStatusLabel(status: MobileRewards["transactions"][number]
   return "처리중";
 }
 
-function getWithdrawalStatusLabel(status: MobileRewards["withdrawals"][number]["status"]) {
+function getWithdrawalStatusLabel(status: WithdrawalRecord["status"]) {
   if (status === "sent") {
     return "전송 완료";
   }
@@ -536,18 +544,24 @@ function getWithdrawalStatusLabel(status: MobileRewards["withdrawals"][number]["
   return "처리중";
 }
 
-function formatDateTime(value: string) {
-  if (!value) {
-    return "시간 미정";
+function getWithdrawalDescription(withdrawal: WithdrawalRecord) {
+  if (withdrawal.note) {
+    return withdrawal.note;
   }
 
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "시간 미정";
+  if (withdrawal.status === "sent") {
+    return "정산이 완료되었습니다.";
   }
 
-  return `${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  if (withdrawal.status === "failed") {
+    return "정산 실패, 출금 가능액이 복구되었습니다.";
+  }
+
+  return "관리자 전송 처리를 기다리고 있습니다.";
+}
+
+function shortenHash(value: string) {
+  return value ? `${value.slice(0, 8)}...${value.slice(-6)}` : "";
 }
 
 function StatusChip({ status }: { status: MissionStatus }) {
@@ -580,24 +594,6 @@ function StatusChip({ status }: { status: MissionStatus }) {
   );
 }
 
-function getFallbackApprovedReward(missionRecords: MissionRecord[]) {
-  return missionRecords
-    .filter((mission) => mission.status === "approved")
-    .reduce((sum, mission) => sum + mission.reward, 0);
-}
-
-function getFallbackPendingReward(missionRecords: MissionRecord[]) {
-  return missionRecords
-    .filter((mission) => mission.status === "submitted")
-    .reduce((sum, mission) => sum + mission.reward, 0);
-}
-
-function getFallbackTotalReward(missionRecords: MissionRecord[]) {
-  return missionRecords
-    .filter((mission) => mission.status !== "available")
-    .reduce((sum, mission) => sum + mission.reward, 0);
-}
-
 function MetricStrip({
   missions: missionRecords,
   rewardData,
@@ -607,16 +603,23 @@ function MetricStrip({
   rewardData: MobileRewards | null;
   tokenSymbol: string;
 }) {
-  const approvedReward = rewardData?.summary.approved ?? getFallbackApprovedReward(missionRecords);
-  const pendingReward = rewardData?.summary.pending ?? getFallbackPendingReward(missionRecords);
-  const completedReward = rewardData?.summary.totalEarned ?? getFallbackTotalReward(missionRecords);
+  const approvedReward =
+    rewardData?.summary.approved ??
+    missionRecords
+      .filter((mission) => mission.status === "approved")
+      .reduce((sum, mission) => sum + mission.reward, 0);
+  const pendingReward =
+    rewardData?.summary.pending ??
+    missionRecords
+      .filter((mission) => mission.status === "submitted")
+      .reduce((sum, mission) => sum + mission.reward, 0);
   const activeCount = missionRecords.filter((mission) => mission.status === "active" || mission.status === "submitted").length;
   const availableCount = missionRecords.filter((mission) => mission.status === "available").length;
   const metrics = [
     { label: "참여 가능", value: `${availableCount}` },
     { label: "진행", value: `${activeCount}` },
     { label: "검수중", value: formatReward(pendingReward, tokenSymbol) },
-    { label: "완료", value: formatReward(completedReward || approvedReward, tokenSymbol) }
+    { label: "완료", value: formatReward(approvedReward, tokenSymbol) }
   ];
 
   return (
@@ -670,6 +673,7 @@ function MissionCard({
 function HomeScreen({
   user,
   missions: missionRecords,
+  recommendedMissions,
   rewardData,
   tokenSymbol,
   walletConnected,
@@ -680,6 +684,7 @@ function HomeScreen({
 }: {
   user: PublicUser;
   missions: MissionRecord[];
+  recommendedMissions: MissionRecord[];
   rewardData: MobileRewards | null;
   tokenSymbol: string;
   walletConnected: boolean;
@@ -688,18 +693,28 @@ function HomeScreen({
   onOpenMission: (missionId: string) => void;
   onOpenTab: (tab: AppTab) => void;
 }) {
-  const approvedReward = rewardData?.summary.approved ?? getFallbackApprovedReward(missionRecords);
-  const pendingReward = rewardData?.summary.pending ?? getFallbackPendingReward(missionRecords);
-  const totalReward = rewardData?.summary.totalEarned ?? getFallbackTotalReward(missionRecords);
+  const approvedReward =
+    rewardData?.summary.approved ??
+    missionRecords
+      .filter((mission) => mission.status === "approved")
+      .reduce((sum, mission) => sum + mission.reward, 0);
+  const pendingReward =
+    rewardData?.summary.pending ??
+    missionRecords
+      .filter((mission) => mission.status === "submitted")
+      .reduce((sum, mission) => sum + mission.reward, 0);
   const activeCount = missionRecords.filter((mission) => mission.status === "active" || mission.status === "submitted").length;
-  const recommendedMission = missionRecords.find((mission) => mission.status === "available") || missionRecords[0];
+  const recommendedMission =
+    recommendedMissions.find((mission) => mission.status === "available") ||
+    missionRecords.find((mission) => mission.status === "available") ||
+    missionRecords[0];
 
   return (
     <>
       <View style={styles.heroCard}>
         <View style={styles.heroCopyWrap}>
           <Text style={styles.heroLabel}>오늘의 보상</Text>
-          <Text style={styles.heroReward}>{formatReward(totalReward || approvedReward, tokenSymbol)}</Text>
+          <Text style={styles.heroReward}>{formatReward(approvedReward, tokenSymbol)}</Text>
           <Text style={styles.heroSub}>검수중 {formatReward(pendingReward, tokenSymbol)}</Text>
         </View>
         <View style={styles.heroMeter}>
@@ -736,7 +751,7 @@ function HomeScreen({
         {recommendedMission ? (
           <MissionCard mission={recommendedMission} tokenSymbol={tokenSymbol} onOpen={onOpenMission} />
         ) : (
-          <Text style={styles.emptyText}>지금 참여 가능한 미션이 없습니다.</Text>
+          <Text style={styles.emptyText}>광고주가 진행중인 미션을 만들면 이곳에 추천 미션이 표시됩니다.</Text>
         )}
       </View>
 
@@ -759,6 +774,9 @@ function HomeScreen({
               <StatusChip status={mission.status} />
             </Pressable>
           ))}
+        {missionRecords.filter((mission) => mission.status !== "available").length === 0 ? (
+          <Text style={styles.emptyText}>아직 참여중인 미션이 없습니다.</Text>
+        ) : null}
       </View>
 
       <View style={styles.sectionPanel}>
@@ -805,7 +823,7 @@ function MissionListScreen({
     const matchesCategory = activeCategory === "전체" || mission.category === activeCategory;
     const matchesQuery =
       !normalizedQuery ||
-      `${mission.title} ${mission.brand} ${mission.location} ${mission.description} ${mission.proof}`.toLowerCase().includes(normalizedQuery);
+      `${mission.title} ${mission.brand} ${mission.location} ${mission.description} ${getMissionConditionText(mission)} ${mission.proof}`.toLowerCase().includes(normalizedQuery);
 
     return matchesCategory && matchesQuery;
   });
@@ -848,6 +866,9 @@ function MissionListScreen({
         {filtered.map((mission) => (
           <MissionCard key={mission.id} mission={mission} tokenSymbol={tokenSymbol} onOpen={onOpenMission} />
         ))}
+        {filtered.length === 0 ? (
+          <Text style={styles.emptyText}>조건에 맞는 미션이 없습니다. 광고주 웹에서 새 광고를 만들면 모바일에 바로 표시됩니다.</Text>
+        ) : null}
       </View>
     </>
   );
@@ -857,34 +878,27 @@ function MissionDetailScreen({
   mission,
   tokenSymbol,
   proofText,
-  proofUrl,
   busy,
   onBack,
   onJoin,
   onProofTextChange,
-  onProofUrlChange,
   onSubmitProof
 }: {
   mission: MissionRecord;
   tokenSymbol: string;
   proofText: string;
-  proofUrl: string;
   busy: string | null;
   onBack: () => void;
   onJoin: (missionId: string) => void;
   onProofTextChange: (value: string) => void;
-  onProofUrlChange: (value: string) => void;
   onSubmitProof: (missionId: string) => void;
 }) {
   const ratio = completionRatio(mission);
-  const participation = mission.participation;
   const isJoining = busy === `join:${mission.id}`;
   const isSubmitting = busy === `submit:${mission.id}`;
-  const isRefreshing = busy === `detail:${mission.id}`;
   const canShowProofBox = mission.status === "active" || mission.status === "rejected";
-  const hasProofContent = proofText.trim().length >= 4 || proofUrl.trim().length >= 8;
-  const canSubmit = canShowProofBox && hasProofContent && !isSubmitting && !isRefreshing;
-  const canJoin = mission.status === "available" && !isJoining && !isRefreshing;
+  const canSubmit = canShowProofBox && proofText.trim().length >= 4 && !isSubmitting;
+  const canJoin = mission.status === "available" && !isJoining;
 
   return (
     <>
@@ -905,10 +919,10 @@ function MissionDetailScreen({
         <Text style={styles.detailDescription}>{mission.description}</Text>
         <View style={styles.detailPillRow}>
           <Text style={styles.detailPill}>{mission.category}</Text>
+          <Text style={styles.detailPill}>{getMissionSubmissionTypeLabel(mission.submissionType)}</Text>
           <Text style={styles.detailPill}>{mission.duration}</Text>
           <Text style={styles.detailPill}>{getCapacityLabel(mission)}</Text>
         </View>
-        {isRefreshing ? <Text style={styles.detailSyncText}>최신 미션 조건을 확인하고 있습니다.</Text> : null}
         <View style={styles.progressTrack}>
           <View style={[styles.progressBar, { width: `${ratio}%` }]} />
         </View>
@@ -919,7 +933,7 @@ function MissionDetailScreen({
           ["브랜드", mission.brand],
           ["위치", mission.location],
           ["마감", formatDeadline(mission.deadline)],
-          ["인증", mission.proof]
+          ["제출", getMissionSubmissionTypeLabel(mission.submissionType)]
         ].map(([label, value]) => (
           <View key={label} style={styles.infoCell}>
             <Text style={styles.infoLabel}>{label}</Text>
@@ -935,47 +949,18 @@ function MissionDetailScreen({
             <Text style={styles.panelTitle}>수행 조건</Text>
           </View>
         </View>
-        <Text style={styles.conditionText}>{mission.description}</Text>
+        <Text style={styles.conditionText}>{getMissionConditionText(mission)}</Text>
         <View style={styles.conditionGrid}>
           <View style={styles.conditionCell}>
             <Text style={styles.conditionLabel}>필수 인증</Text>
             <Text style={styles.conditionValue}>{mission.proof}</Text>
           </View>
           <View style={styles.conditionCell}>
-            <Text style={styles.conditionLabel}>참여 정원</Text>
-            <Text style={styles.conditionValue}>{getCapacityLabel(mission)}</Text>
+            <Text style={styles.conditionLabel}>제출 방식</Text>
+            <Text style={styles.conditionValue}>{getMissionSubmissionTypeLabel(mission.submissionType)}</Text>
           </View>
         </View>
       </View>
-
-      {participation ? (
-        <View style={styles.sectionPanel}>
-          <View style={styles.panelHeading}>
-            <View>
-              <Text style={styles.panelEyebrow}>내 제출</Text>
-              <Text style={styles.panelTitle}>참여 기록</Text>
-            </View>
-            <StatusChip status={mission.status} />
-          </View>
-          <View style={styles.submissionSummaryGrid}>
-            <View style={styles.submissionSummaryCell}>
-              <Text style={styles.conditionLabel}>참여</Text>
-              <Text style={styles.conditionValue}>{participation.joinedAt ? formatDeadline(participation.joinedAt.slice(0, 10)) : "-"}</Text>
-            </View>
-            <View style={styles.submissionSummaryCell}>
-              <Text style={styles.conditionLabel}>제출</Text>
-              <Text style={styles.conditionValue}>{participation.submittedAt ? formatDeadline(participation.submittedAt.slice(0, 10)) : "-"}</Text>
-            </View>
-          </View>
-          {participation.proofText ? <Text style={styles.submittedProofText}>{participation.proofText}</Text> : null}
-          {participation.proofUrl ? (
-            <Pressable onPress={() => void Linking.openURL(participation.proofUrl)} style={styles.proofLinkButton}>
-              <Text style={styles.proofLinkButtonText} numberOfLines={1}>{participation.proofUrl}</Text>
-            </Pressable>
-          ) : null}
-          {participation.reviewNote ? <Text style={styles.reviewNote}>검수 메모: {participation.reviewNote}</Text> : null}
-        </View>
-      ) : null}
 
       <View style={styles.sectionPanel}>
         <View style={styles.panelHeading}>
@@ -1005,20 +990,14 @@ function MissionDetailScreen({
           <TextInput
             value={proofText}
             onChangeText={onProofTextChange}
-            placeholder={`${mission.proof} 내용을 입력하세요.`}
+            placeholder={getProofPlaceholder(mission)}
             placeholderTextColor="#9aa0b4"
             multiline
             style={styles.proofInput}
           />
-          <TextInput
-            value={proofUrl}
-            onChangeText={onProofUrlChange}
-            placeholder="인증 링크가 있으면 붙여넣기"
-            placeholderTextColor="#9aa0b4"
-            autoCapitalize="none"
-            keyboardType="url"
-            style={styles.proofUrlInput}
-          />
+          {mission.participation?.reviewNote ? (
+            <Text style={styles.reviewNote}>검수 메모: {mission.participation.reviewNote}</Text>
+          ) : null}
           <Pressable
             disabled={!canSubmit}
             onPress={() => onSubmitProof(mission.id)}
@@ -1048,7 +1027,8 @@ function RewardScreen({
   busy,
   withdrawRequested,
   onWalletLink,
-  onWithdraw
+  onWithdraw,
+  onRefresh
 }: {
   missions: MissionRecord[];
   rewardData: MobileRewards | null;
@@ -1057,12 +1037,18 @@ function RewardScreen({
   busy: string | null;
   withdrawRequested: boolean;
   onWalletLink: () => void;
-  onWithdraw: (amount?: number) => void;
+  onWithdraw: () => void;
+  onRefresh: () => void;
 }) {
-  const [withdrawAmountText, setWithdrawAmountText] = useState("");
-  const fallbackApprovedReward = getFallbackApprovedReward(missionRecords);
-  const fallbackPendingReward = getFallbackPendingReward(missionRecords);
-  const fallbackTotalReward = getFallbackTotalReward(missionRecords);
+  const fallbackApprovedReward = missionRecords
+    .filter((mission) => mission.status === "approved")
+    .reduce((sum, mission) => sum + mission.reward, 0);
+  const fallbackPendingReward = missionRecords
+    .filter((mission) => mission.status === "submitted")
+    .reduce((sum, mission) => sum + mission.reward, 0);
+  const fallbackTotalReward = missionRecords
+    .filter((mission) => mission.status !== "available")
+    .reduce((sum, mission) => sum + mission.reward, 0);
   const approvedReward = rewardData?.summary.approved ?? fallbackApprovedReward;
   const pendingReward = rewardData?.summary.pending ?? fallbackPendingReward;
   const totalReward = rewardData?.summary.totalEarned ?? fallbackTotalReward;
@@ -1087,20 +1073,9 @@ function RewardScreen({
   const connectedWalletAddress = rewardData?.walletAddress || walletAddress;
   const walletConnected = Boolean(connectedWalletAddress);
   const isWithdrawing = busy === "withdraw";
+  const isRefreshing = busy === "rewards";
   const hasProcessingWithdrawal = withdrawals.some((withdrawal) => withdrawal.status === "processing");
-  const hasManualWithdrawAmount = withdrawAmountText.trim().length > 0;
-  const manualWithdrawAmount = Number(withdrawAmountText);
-  const requestedWithdrawAmount = hasManualWithdrawAmount ? manualWithdrawAmount : withdrawableReward;
-  const withdrawAmountInvalid =
-    hasManualWithdrawAmount && (!Number.isFinite(manualWithdrawAmount) || manualWithdrawAmount <= 0 || manualWithdrawAmount > withdrawableReward);
-  const withdrawDisabled =
-    !walletConnected || withdrawRequested || hasProcessingWithdrawal || isWithdrawing || withdrawableReward <= 0 || withdrawAmountInvalid;
-
-  useEffect(() => {
-    if (withdrawRequested) {
-      setWithdrawAmountText("");
-    }
-  }, [withdrawRequested]);
+  const withdrawLocked = withdrawRequested || hasProcessingWithdrawal;
 
   return (
     <>
@@ -1132,52 +1107,15 @@ function RewardScreen({
             <Text style={styles.panelEyebrow}>Wallet</Text>
             <Text style={styles.panelTitle}>연결 지갑</Text>
           </View>
+          <Pressable disabled={isRefreshing} onPress={onRefresh} style={[styles.smallPillButton, isRefreshing && styles.disabled]}>
+            <Text style={styles.smallPillButtonText}>{isRefreshing ? "동기화" : "새로고침"}</Text>
+          </Pressable>
         </View>
         <View style={styles.walletRow}>
           <Text style={styles.walletAddress} numberOfLines={1}>{shortenAddress(connectedWalletAddress)}</Text>
           <Pressable disabled={walletConnected || busy === "wallet"} onPress={onWalletLink} style={styles.smallPillButton}>
             <Text style={styles.smallPillButtonText}>{walletConnected ? "연결됨" : "연결"}</Text>
           </Pressable>
-        </View>
-      </View>
-
-      <View style={styles.sectionPanel}>
-        <View style={styles.panelHeading}>
-          <View>
-            <Text style={styles.panelEyebrow}>Withdraw</Text>
-            <Text style={styles.panelTitle}>출금 요청</Text>
-          </View>
-        </View>
-        <View style={styles.withdrawControlCard}>
-          <View style={styles.withdrawControlHeader}>
-            <Text style={styles.rewardRowSub}>요청 금액</Text>
-            <Text style={styles.rewardRowAmount}>{formatReward(withdrawableReward, tokenSymbol)} 가능</Text>
-          </View>
-          <View style={styles.withdrawAmountInputRow}>
-            <TextInput
-              value={withdrawAmountText}
-              onChangeText={(value) => setWithdrawAmountText(sanitizeAmountInput(value))}
-              placeholder={formatAmountInput(withdrawableReward)}
-              placeholderTextColor="#a6a0bc"
-              keyboardType="decimal-pad"
-              editable={!isWithdrawing && !hasProcessingWithdrawal && withdrawableReward > 0}
-              style={[styles.withdrawAmountInput, withdrawAmountInvalid && styles.withdrawAmountInputError]}
-            />
-            <Pressable
-              disabled={withdrawableReward <= 0 || isWithdrawing || hasProcessingWithdrawal}
-              onPress={() => setWithdrawAmountText(formatAmountInput(withdrawableReward))}
-              style={[styles.maxWithdrawButton, (withdrawableReward <= 0 || isWithdrawing || hasProcessingWithdrawal) && styles.disabledSoft]}
-            >
-              <Text style={styles.maxWithdrawButtonText}>전액</Text>
-            </Pressable>
-          </View>
-          <Text style={[styles.withdrawHint, withdrawAmountInvalid && styles.withdrawError]}>
-            {withdrawAmountInvalid
-              ? "출금 가능 금액 이하로 입력해 주세요."
-              : hasProcessingWithdrawal
-                ? "처리중인 출금 요청이 완료된 뒤 다시 요청할 수 있습니다."
-                : "입력하지 않으면 출금 가능 금액 전체를 요청합니다."}
-          </Text>
         </View>
       </View>
 
@@ -1237,47 +1175,40 @@ function RewardScreen({
             </View>
           </View>
           {withdrawals.map((withdrawal) => (
-            <View key={withdrawal.id} style={styles.withdrawalHistoryCard}>
-              <View style={styles.withdrawalHistoryTop}>
-                <View style={styles.rewardRowBody}>
-                  <Text style={styles.rewardRowTitle}>{getWithdrawalStatusLabel(withdrawal.status)}</Text>
-                  <Text style={styles.rewardRowSub} numberOfLines={1}>
-                    {formatDateTime(withdrawal.updatedAt)} · {shortenAddress(withdrawal.walletAddress)}
-                  </Text>
-                </View>
-                <Text style={styles.rewardRowAmount}>{formatReward(withdrawal.amount, tokenSymbol)}</Text>
+            <View key={withdrawal.id} style={styles.rewardRow}>
+              <View style={styles.rewardRowBody}>
+                <Text style={styles.rewardRowTitle}>{getWithdrawalStatusLabel(withdrawal.status)}</Text>
+                <Text style={styles.rewardRowSub} numberOfLines={1}>{getWithdrawalDescription(withdrawal)}</Text>
+                {withdrawal.explorerUrl ? (
+                  <Pressable onPress={() => void Linking.openURL(withdrawal.explorerUrl)}>
+                    <Text style={styles.rewardRowLink} numberOfLines={1}>
+                      {withdrawal.txHash ? shortenHash(withdrawal.txHash) : "트랜잭션 보기"}
+                    </Text>
+                  </Pressable>
+                ) : withdrawal.txHash ? (
+                  <Text style={styles.rewardRowLink} numberOfLines={1}>{shortenHash(withdrawal.txHash)}</Text>
+                ) : (
+                  <Text style={styles.rewardRowSub} numberOfLines={1}>{shortenAddress(withdrawal.walletAddress)}</Text>
+                )}
               </View>
-              {withdrawal.note ? <Text style={styles.withdrawalNote}>{withdrawal.note}</Text> : null}
-              <Pressable
-                disabled={!withdrawal.explorerUrl}
-                onPress={() => withdrawal.explorerUrl ? void Linking.openURL(withdrawal.explorerUrl) : undefined}
-                style={[styles.withdrawTxButton, !withdrawal.explorerUrl && styles.disabledSoft]}
-              >
-                <Text style={styles.withdrawTxButtonText} numberOfLines={1}>
-                  {withdrawal.txHash ? `${shortenAddress(withdrawal.txHash)}${withdrawal.explorerUrl ? " · Explorer" : ""}` : "트랜잭션 해시 대기"}
-                </Text>
-              </Pressable>
+              <Text style={styles.rewardRowAmount}>{formatReward(withdrawal.amount, tokenSymbol)}</Text>
             </View>
           ))}
         </View>
       ) : null}
 
       <Pressable
-        disabled={withdrawDisabled}
-        onPress={() => onWithdraw(hasManualWithdrawAmount ? requestedWithdrawAmount : undefined)}
-        style={[styles.primaryAction, withdrawDisabled && styles.disabled]}
+        disabled={!walletConnected || withdrawLocked || isWithdrawing || withdrawableReward <= 0}
+        onPress={onWithdraw}
+        style={[styles.primaryAction, (!walletConnected || withdrawLocked || isWithdrawing || withdrawableReward <= 0) && styles.disabled]}
       >
         <Text style={styles.primaryActionText}>
           {isWithdrawing
             ? "출금 요청 중"
-            : withdrawRequested
-              ? "출금 요청 완료"
-              : hasProcessingWithdrawal
-                ? "처리중인 출금 있음"
+            : withdrawLocked
+              ? "출금 처리중"
               : !walletConnected
                 ? "지갑 연결 후 출금"
-                : withdrawAmountInvalid
-                  ? "금액 확인 필요"
                 : withdrawableReward <= 0
                   ? "출금 가능 보상 없음"
                   : "출금 요청하기"}
@@ -1365,10 +1296,10 @@ function StudentHome({
   const [activeCategory, setActiveCategory] = useState<MissionFilter>("전체");
   const [query, setQuery] = useState("");
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(null);
-  const [missionRecords, setMissionRecords] = useState<MissionRecord[]>(missions);
+  const [missionRecords, setMissionRecords] = useState<MissionRecord[]>([]);
+  const [recommendedRecords, setRecommendedRecords] = useState<MissionRecord[]>([]);
   const [rewardData, setRewardData] = useState<MobileRewards | null>(null);
   const [proofText, setProofText] = useState("");
-  const [proofUrl, setProofUrl] = useState("");
   const [localBusy, setLocalBusy] = useState<string | null>(null);
   const [withdrawRequested, setWithdrawRequested] = useState(false);
   const tokenSymbol = config.chain.tokenSymbol;
@@ -1376,17 +1307,24 @@ function StudentHome({
   const selectedMission = missionRecords.find((mission) => mission.id === selectedMissionId) || null;
   const title = activeTab === "missions" ? "미션" : activeTab === "rewards" ? "보상" : activeTab === "profile" ? "MY" : "홈";
 
-  async function refreshMissions() {
-    setLocalBusy("missions");
+  async function refreshMissions(showBusy = true) {
+    if (showBusy) {
+      setLocalBusy("missions");
+    }
 
     try {
-      const result = await listStudentMissions();
-      setMissionRecords(result.missions.length ? result.missions : missions);
+      const [result, recommendedResult] = await Promise.all([
+        listStudentMissions(),
+        getRecommendedMissions().catch(() => ({ missions: [] as MissionRecord[] }))
+      ]);
+      setMissionRecords(result.missions);
+      setRecommendedRecords(recommendedResult.missions);
     } catch (error) {
       onFlash(error instanceof Error ? error.message : "미션 데이터를 불러오지 못했습니다.");
-      setMissionRecords(missions);
     } finally {
-      setLocalBusy(null);
+      if (showBusy) {
+        setLocalBusy(null);
+      }
     }
   }
 
@@ -1398,6 +1336,7 @@ function StudentHome({
     try {
       const result = await getStudentRewards();
       setRewardData(result);
+      setWithdrawRequested(result.withdrawals.some((withdrawal) => withdrawal.status === "processing"));
     } catch (error) {
       if (showBusy) {
         onFlash(error instanceof Error ? error.message : "보상 데이터를 불러오지 못했습니다.");
@@ -1424,23 +1363,21 @@ function StudentHome({
     onChangeTab(tab);
     setSelectedMissionId(null);
     setProofText("");
-    setProofUrl("");
   }
 
-  async function openMission(missionId: string) {
+  function openMission(missionId: string) {
     onChangeTab("missions");
     setSelectedMissionId(missionId);
-    const currentMission = missionRecords.find((mission) => mission.id === missionId);
+    setProofText("");
+    void loadMissionDetail(missionId);
+  }
 
-    setProofText(currentMission?.participation?.proofText || "");
-    setProofUrl(currentMission?.participation?.proofUrl || "");
+  async function loadMissionDetail(missionId: string) {
     setLocalBusy(`detail:${missionId}`);
 
     try {
       const result = await getStudentMission(missionId);
       replaceMission(result.mission);
-      setProofText(result.mission.participation?.proofText || "");
-      setProofUrl(result.mission.participation?.proofUrl || "");
     } catch (error) {
       onFlash(error instanceof Error ? error.message : "미션 상세를 불러오지 못했습니다.");
     } finally {
@@ -1466,6 +1403,7 @@ function StudentHome({
     try {
       const result = await joinStudentMission(missionId);
       replaceMission(result.mission);
+      await refreshMissions(false);
       onFlash("미션 참여가 시작되었습니다.");
     } catch (error) {
       onFlash(error instanceof Error ? error.message : "미션 참여에 실패했습니다.");
@@ -1478,15 +1416,11 @@ function StudentHome({
     setLocalBusy(`submit:${missionId}`);
 
     try {
-      const result = await submitStudentMission({
-        missionId,
-        proofText: proofText.trim(),
-        proofUrl: proofUrl.trim()
-      });
+      const result = await submitStudentMission({ missionId, proofText: proofText.trim() });
       replaceMission(result.mission);
       setProofText("");
-      setProofUrl("");
-      void refreshRewards();
+      await refreshMissions(false);
+      await refreshRewards();
       onFlash("인증 제출이 완료되었습니다.");
     } catch (error) {
       onFlash(error instanceof Error ? error.message : "인증 제출에 실패했습니다.");
@@ -1495,13 +1429,13 @@ function StudentHome({
     }
   }
 
-  async function handleWithdraw(amount?: number) {
+  async function handleWithdraw() {
     setLocalBusy("withdraw");
 
     try {
-      await requestStudentWithdrawal(amount);
+      await requestStudentWithdrawal();
       setWithdrawRequested(true);
-      void refreshRewards();
+      await refreshRewards();
       onFlash("출금 요청이 접수되었습니다.");
     } catch (error) {
       onFlash(error instanceof Error ? error.message : "출금 요청에 실패했습니다.");
@@ -1514,6 +1448,7 @@ function StudentHome({
     <HomeScreen
       user={user}
       missions={missionRecords}
+      recommendedMissions={recommendedRecords}
       rewardData={rewardData}
       tokenSymbol={tokenSymbol}
       walletConnected={walletConnected}
@@ -1530,12 +1465,10 @@ function StudentHome({
         mission={selectedMission}
         tokenSymbol={tokenSymbol}
         proofText={proofText}
-        proofUrl={proofUrl}
         busy={localBusy}
         onBack={() => setSelectedMissionId(null)}
         onJoin={handleJoinMission}
         onProofTextChange={setProofText}
-        onProofUrlChange={setProofUrl}
         onSubmitProof={handleSubmitProof}
       />
     ) : (
@@ -1562,6 +1495,7 @@ function StudentHome({
         withdrawRequested={withdrawRequested}
         onWalletLink={onWalletLink}
         onWithdraw={handleWithdraw}
+        onRefresh={() => void refreshRewards(true)}
       />
     );
   }
@@ -1588,6 +1522,7 @@ function StudentHome({
 
         <ScrollView contentContainerStyle={styles.appContent} showsVerticalScrollIndicator={false}>
           {localBusy === "missions" ? <Text style={styles.syncText}>미션 데이터를 동기화하고 있습니다.</Text> : null}
+          {localBusy?.startsWith("detail:") ? <Text style={styles.syncText}>미션 상세를 동기화하고 있습니다.</Text> : null}
           {localBusy === "rewards" ? <Text style={styles.syncText}>보상 데이터를 동기화하고 있습니다.</Text> : null}
           <MetricStrip missions={missionRecords} rewardData={rewardData} tokenSymbol={tokenSymbol} />
           {content}
@@ -1847,8 +1782,8 @@ export default function App() {
       setActiveTab("home");
       setFlash(
         result.removed > 0
-          ? `시연 데이터 ${result.removed}개를 초기화했습니다.`
-          : "시연 데이터를 새로 준비했습니다."
+          ? `학생 테스트 데이터 ${result.removed}개를 초기화했습니다.`
+          : "초기화할 학생 테스트 데이터가 없습니다."
       );
     } catch (error) {
       setFlash(error instanceof Error ? error.message : "데이터 초기화에 실패했습니다.");
@@ -2694,12 +2629,6 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     fontWeight: "700"
   },
-  detailSyncText: {
-    marginTop: 12,
-    color: "#5b4ee6",
-    fontSize: 13,
-    fontWeight: "900"
-  },
   detailPillRow: {
     marginTop: 14,
     flexDirection: "row",
@@ -2771,40 +2700,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: "900"
   },
-  submissionSummaryGrid: {
-    flexDirection: "row",
-    gap: 8
-  },
-  submissionSummaryCell: {
-    flex: 1,
-    minHeight: 66,
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: "#f5f7fb"
-  },
-  submittedProofText: {
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 16,
-    color: "#171329",
-    backgroundColor: "#f8f9fd",
-    fontSize: 14,
-    lineHeight: 21,
-    fontWeight: "800"
-  },
-  proofLinkButton: {
-    marginTop: 10,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    justifyContent: "center",
-    backgroundColor: "#eef4ff"
-  },
-  proofLinkButtonText: {
-    color: "#2f63d8",
-    fontSize: 13,
-    fontWeight: "900"
-  },
   stepRow: {
     paddingVertical: 10,
     borderTopWidth: 1,
@@ -2844,18 +2739,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: "800",
     textAlignVertical: "top"
-  },
-  proofUrlInput: {
-    minHeight: 50,
-    marginTop: 10,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#e4e8f2",
-    color: "#171329",
-    backgroundColor: "#f5f7fb",
-    fontSize: 14,
-    fontWeight: "800"
   },
   reviewNote: {
     marginTop: 10,
@@ -2921,92 +2804,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "900"
   },
-  withdrawControlCard: {
-    gap: 10,
-    padding: 12,
-    borderRadius: 18,
-    backgroundColor: "#f8f6ff",
-    borderWidth: 1,
-    borderColor: "#e4dffa"
-  },
-  withdrawControlHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8
-  },
-  withdrawAmountInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8
-  },
-  withdrawAmountInput: {
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#e4dffa",
-    backgroundColor: "#ffffff",
-    color: "#171329",
-    fontSize: 17,
-    fontWeight: "900"
-  },
-  withdrawAmountInputError: {
-    borderColor: "#e4566f",
-    backgroundColor: "#fff7f9"
-  },
-  maxWithdrawButton: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#5a48e8"
-  },
-  maxWithdrawButtonText: {
-    color: "#ffffff",
-    fontSize: 13,
-    fontWeight: "900"
-  },
-  withdrawHint: {
-    color: "#747992",
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "800"
-  },
-  withdrawError: {
-    color: "#d94b64"
-  },
-  withdrawalHistoryCard: {
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#e4e8f2",
-    gap: 8
-  },
-  withdrawalHistoryTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12
-  },
-  withdrawalNote: {
-    color: "#747992",
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "800"
-  },
-  withdrawTxButton: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    justifyContent: "center",
-    backgroundColor: "#eef4ff"
-  },
-  withdrawTxButtonText: {
-    color: "#2f63d8",
-    fontSize: 12,
-    fontWeight: "900"
-  },
   rewardRow: {
     paddingVertical: 12,
     borderTopWidth: 1,
@@ -3029,6 +2826,12 @@ const styles = StyleSheet.create({
     color: "#747992",
     fontSize: 12,
     fontWeight: "800"
+  },
+  rewardRowLink: {
+    marginTop: 7,
+    color: "#5b4ee6",
+    fontSize: 12,
+    fontWeight: "900"
   },
   rewardRowAmount: {
     color: "#2f63d8",
@@ -3164,9 +2967,6 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.45
-  },
-  disabledSoft: {
-    opacity: 0.6
   },
   flashWrap: {
     position: "absolute",

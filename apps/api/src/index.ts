@@ -1107,6 +1107,8 @@ function toStudentMission(row: StudentMissionRow) {
     participants: Number(row.current_participants || 0),
     proof: row.verification_guide || getMissionProof(row.submission_type),
     description: row.condition_text || row.description,
+    conditionText: row.condition_text || row.description,
+    submissionType: row.submission_type,
     status: getStudentMissionStatus(row.participation_status),
     steps: parseMissionStepsJson(row.steps_json, defaultSteps),
     participation: row.participation_id
@@ -2002,7 +2004,7 @@ async function repairLocalAdvertiserDemoBudget(db: D1Database, advertiserUserId:
       `
     )
     .bind(advertiserUserId)
-    .all<Pick<CampaignRow, "id" | "budget_amount" | "reserved_amount" | "spent_amount" | "status">>();
+    .all<Pick<AdvertiserCampaignRow, "id" | "budget_amount" | "reserved_amount" | "spent_amount" | "status">>();
   const statements: D1PreparedStatement[] = [];
   let reservedTotal = 0;
 
@@ -2512,7 +2514,7 @@ app.get("/api/advertiser/campaigns", async (c) => {
 app.post("/api/advertiser/campaigns", async (c) => {
   try {
     const user = await requireRoleSessionUser(c, "advertiser");
-    const body = await c.req.json<AdvertiserCampaignInput>().catch(() => ({}));
+    const body = (await c.req.json<AdvertiserCampaignInput>().catch(() => ({}))) as Partial<AdvertiserCampaignInput>;
     const database = requireDatabaseBinding(c.env);
     const now = new Date().toISOString();
     const defaultDates = getDefaultCampaignDates();
@@ -2586,7 +2588,7 @@ app.patch("/api/advertiser/campaigns/:campaignId", async (c) => {
   try {
     const user = await requireRoleSessionUser(c, "advertiser");
     const campaignId = requireText(c.req.param("campaignId"), "광고");
-    const body = await c.req.json<AdvertiserCampaignInput>().catch(() => ({}));
+    const body = (await c.req.json<AdvertiserCampaignInput>().catch(() => ({}))) as Partial<AdvertiserCampaignInput>;
     const database = requireDatabaseBinding(c.env);
     const existing = await getAdvertiserCampaignRow(database, user.id, campaignId);
 
@@ -2698,7 +2700,7 @@ app.post("/api/advertiser/deposits", async (c) => {
       return c.json(failure("예치하려면 먼저 광고주 지갑을 연결해 주세요."), 409);
     }
 
-    const body = await c.req.json<AdvertiserDepositInput>().catch(() => ({}));
+    const body = (await c.req.json<AdvertiserDepositInput>().catch(() => ({}))) as Partial<AdvertiserDepositInput>;
     const amount = parseAmount(parseCurrencyInput(body.amount));
 
     if (amount <= 0) {
@@ -2821,7 +2823,7 @@ app.patch("/api/advertiser/submissions/:participationId", async (c) => {
   try {
     const user = await requireRoleSessionUser(c, "advertiser");
     const participationId = requireText(c.req.param("participationId"), "제출 건");
-    const body = await c.req.json<AdvertiserSubmissionReviewInput>().catch(() => ({}));
+    const body = (await c.req.json<AdvertiserSubmissionReviewInput>().catch(() => ({}))) as Partial<AdvertiserSubmissionReviewInput>;
     const nextStatus = String(body.status || "").trim();
     const reviewNote = String(body.reviewNote || "").trim();
     const database = requireDatabaseBinding(c.env);
@@ -3016,7 +3018,10 @@ app.post("/api/mobile/missions/:missionId/submit", async (c) => {
   try {
     const user = await requireRoleSessionUser(c, "student");
     const missionId = requireText(c.req.param("missionId"), "미션");
-    const body = await c.req.json<{ proofText?: string; proofUrl?: string }>().catch(() => ({}));
+    const body = (await c.req.json<{ proofText?: string; proofUrl?: string }>().catch(() => ({}))) as {
+      proofText?: string;
+      proofUrl?: string;
+    };
     const proofText = requireText(body.proofText || body.proofUrl, "인증 내용");
     const proofUrl = String(body.proofUrl || "").trim();
     const database = requireDatabaseBinding(c.env);
@@ -3179,7 +3184,9 @@ app.post("/api/mobile/rewards/withdrawals", async (c) => {
       return c.json(failure("출금하려면 먼저 지갑을 연결해 주세요."), 409);
     }
 
-    const body = await c.req.json<{ amount?: number | string }>().catch(() => ({}));
+    const body = (await c.req.json<{ amount?: number | string }>().catch(() => ({}))) as {
+      amount?: number | string;
+    };
     const database = requireDatabaseBinding(c.env);
     const processingWithdrawal = await database
       .prepare(
@@ -3364,7 +3371,10 @@ app.post("/api/dev/withdrawals/demo", async (c) => {
       return c.json(failure("출금 정산 테스트는 로컬 개발 환경에서만 사용할 수 있습니다."), 403);
     }
 
-    const body = await c.req.json<{ amount?: string | number; walletAddress?: string }>().catch(() => ({}));
+    const body = (await c.req.json<{ amount?: string | number; walletAddress?: string }>().catch(() => ({}))) as {
+      amount?: string | number;
+      walletAddress?: string;
+    };
     const amount = parseAmount(parseCurrencyInput(body.amount ?? "12"));
 
     if (amount <= 0) {
@@ -3526,7 +3536,7 @@ app.patch("/api/dev/withdrawals/:withdrawalId", async (c) => {
     }
 
     const withdrawalId = requireText(c.req.param("withdrawalId"), "출금 요청");
-    const body = await c.req.json<WithdrawalSettlementInput>().catch(() => ({}));
+    const body = (await c.req.json<WithdrawalSettlementInput>().catch(() => ({}))) as Partial<WithdrawalSettlementInput>;
     const nextStatus = String(body.status || "").trim();
 
     if (nextStatus !== "sent" && nextStatus !== "failed") {

@@ -61,7 +61,7 @@ export function AdvertiserDashboard({
         submissions={campaignManager.reviewSubmissions}
         submissionsLoading={campaignManager.submissionsLoading}
         onCreateCampaign={campaignManager.createCampaign}
-        onChangeCampaignStatus={campaignManager.changeCampaignStatus}
+        onToggleCampaignStatus={campaignManager.toggleCampaignStatus}
         onReviewSubmission={campaignManager.reviewSubmission}
         onUpdateCampaign={campaignManager.updateCampaign}
         onRefreshCampaigns={campaignManager.loadCampaigns}
